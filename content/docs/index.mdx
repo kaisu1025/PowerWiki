@@ -1,0 +1,67 @@
+---
+title: "PowerXI 框架概览"
+description: "通过架构图了解 PowerXI 的平台能力、应用接入关系与阅读路径。"
+icon: BookOpen
+---
+
+PowerXI 是企业智能运行平台，为接入应用提供与具体业务无关的底层能力，提供身份与授权、模型与工具接入、技能、SOP、知识处理、任务执行及代码插件。每套部署接入一个业务应用。应用通过公开 API/SDK 使用平台能力，并维护自己的业务界面、领域规则和业务数据。
+
+## 能力与应用架构
+
+这张图回答“可以构建什么、有哪些能力可用”。先区分接入应用、智能应用与数字同事，再按需求组合右侧能力。
+
+![PowerXI 能力与应用架构：接入应用可承载代码插件发布的智能应用，并提供数字同事的调用界面；模型、工具、知识、文件、技能、SOP、上下文、调度和应用数据按需求组合，受身份与资源授权约束。](/diagrams/powerxi-capabilities-applications.svg)
+
+[放大查看能力与应用架构图](/diagrams/powerxi-capabilities-applications.svg)
+
+- **接入应用**：你构建的完整产品，维护业务界面、领域规则和业务数据，可直接使用平台能力。
+- **智能应用**：由代码插件配置发布，用户在接入应用中直接打开；页面可由接入应用的父容器承载。
+- **数字同事**：按职责和行为边界配置的执行主体，可通过应用提供调用界面，与智能应用分别配置。
+
+右侧能力按需求选择，不必全部接入。数字同事不是智能应用的绑定资源或插件任务目标；应用与插件的实际接口范围也不同。具体能力见[平台能力总览](/docs/guide/capabilities)，交付目标与教程见[开发接入](/docs/developers)。
+
+## 场景与 SDK 选择
+
+确定开发目标后，通过下图选择 SDK。应用、插件和管理工具使用各自的公开入口。
+
+![PowerXI 场景与 SDK 选择：接入应用使用 @powerxi/sdk；代码插件后端使用 @powerxi/plugin-sdk；Studio 和管理工具使用 @powerxi/admin-sdk。](/diagrams/powerxi-sdk-selection.svg)
+
+[放大查看 SDK 选择图](/diagrams/powerxi-sdk-selection.svg)
+
+插件页面通过浏览器 SDK 请求父容器，父容器由接入应用实现。管理 SDK 使用独立后台身份，不能替代应用用户的调用权限。
+
+对应教程：[接入应用开发](/docs/developers/quickstart) · [开发第一个插件](/docs/developers/plugins) · [插件页面与父容器协议](/docs/developers/smart-applications) · [管理 SDK](/docs/developers/admin-sdk)。
+
+## 系统架构
+
+这张图回答“平台内部如何运行”。从请求入口开始，沿箭头查看网关分流、服务调用与插件回调；下方单列共享代码模块和实例存储。
+
+![PowerXI 系统架构：统一网关按路由分发请求，平台 API 协调执行服务与插件宿主，知识 Worker 处理异步资料；身份服务负责认证，各服务复用共享内核并访问独立实例存储。](/diagrams/powerxi-system-architecture.svg)
+
+[放大查看系统架构图](/diagrams/powerxi-system-architecture.svg)
+
+- **请求与分流**：中间是同一个网关的不同路由；应用接口和管理接口由同一个平台 API 服务承载，Studio 是[独立安装的可选管理界面](/docs/operations/studio)。
+- **执行与回调**：API 协调执行服务及插件宿主；紫色双向箭头区分加载、调用和受控回调。知识 Worker 负责异步资料处理。
+- **共享实现与存储**：共享内核是代码模块，不是额外服务。每套部署独立管理数据资源，插件宿主仅持有对应应用的受限数据库连接。
+
+实线表示运行调用，虚线表示管理与配置。图中省略部分内部调用，构建 MCP 经专用路由进入执行服务。源码职责与运行边界见[平台架构](/docs/developers/architecture)，路由与部署配置见[环境与网络配置](/docs/operations/configuration)。
+
+## 按目标开始
+
+| 你要做什么 | 从这里开始 | 完成标志 |
+| --- | --- | --- |
+| 第一次了解 PowerXI | [框架基础](/docs/guide) | 能区分框架能力、随包适配与业务实现 |
+| 开发自己的应用或接入已有系统 | [接入应用开发](/docs/developers/quickstart) | 在自己的应用中用真实身份取得结果 |
+| 自己编写可发布的功能插件 | [人工编写插件](/docs/developers/plugins) | 交付 ZIP，发布为可直接打开的智能应用 |
+| 让编程智能体构建能力或开发插件 | [编程智能体构建](/docs/agent-building) | 得到可审阅的能力草稿，或插件源码与 ZIP |
+| 为站点配置智能能力 | [管理配置](/docs/admin) | 应用用户可在授权范围内使用已交付能力 |
+| 修改框架源码或制作发行包 | [框架源码与发布](/docs/framework) | 交付经过验证的框架变更与发行包 |
+| 部署或维护实例 | [部署运维](/docs/operations) | 服务就绪，数据和版本可核对 |
+
+已有明确问题时，直接查看[故障排查](/docs/help/troubleshooting)或[常见问题](/docs/help/faq)。
+
+## 阅读约定
+
+通用契约、PowerXI 随包适配和接入应用的职责分别说明。身份模型见[身份与会话](/docs/guide/login)；默认 Web 页面与路由见[环境与网络配置](/docs/operations/configuration#默认-web-适配与路由)。管理员和应用用户使用独立会话，平台按当前站点、成员和资源归属校验访问权限。
+
+命令会注明执行目录和部署模式。示例中的地址、版本、项目名与校验值应替换为实际值；模型、外部身份源、连接及升级流程应在目标环境验收。

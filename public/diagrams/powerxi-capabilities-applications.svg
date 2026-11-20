@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1130" viewBox="0 0 1600 1130" role="img" aria-labelledby="title desc">
+<title id="title">PowerXI 能力与应用架构</title>
+<desc id="desc">接入应用维护业务界面和规则，可以承载由代码插件发布的智能应用，也可以提供数字同事的调用界面。智能应用通过代码构建功能，数字同事是按职责配置的执行主体，二者独立配置。模型、工具联网、知识文件、技能流程、上下文调度和应用数据等平台能力按需求组合，并受身份与资源授权约束。本图表示应用与能力的关系，不表示服务进程或请求链路。</desc>
+<defs>
+  <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#3568bd"/></marker>
+  <marker id="purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7957a5"/></marker>
+  <marker id="orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a96b27"/></marker>
+  <style>
+    text{font-family:'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;fill:#233247}
+    .title{font-size:46px;font-weight:600}.heading{font-size:27px;font-weight:600}.body{font-size:22px}.small{font-size:19px;fill:#627186}.label{font-size:22px;font-weight:500;fill:#627186}.mono{font-family:Menlo,Consolas,monospace;font-size:21px}
+    .blue{fill:#3568bd}.purple{fill:#7957a5}.orange{fill:#a96b27}.green{fill:#287b63}
+    .edge{fill:none;stroke-width:2.1}.run{stroke:#3568bd;marker-end:url(#blue)}.plugin{stroke:#7957a5;marker-end:url(#purple)}.manage{stroke:#a96b27;marker-end:url(#orange)}
+  </style>
+</defs>
+<rect width="1600" height="1130" fill="#fff"/>
+<text x="54" y="70" class="title">PowerXI 能力与应用架构</text>
+<text x="54" y="115" font-size="25" fill="#627186">构建自己的应用，按需求组合平台能力。</text>
+<path d="M54 145H1545" stroke="#e1e7ef" stroke-width="1.5"/>
+<text x="54" y="184" class="label">应用与执行主体</text>
+<text x="745" y="184" class="label">可组合的平台能力</text>
+<rect x="54" y="210" width="620" height="750" rx="20" fill="#fafbfd" stroke="#dce4ee" stroke-width="1.5"/>
+<rect x="745" y="210" width="800" height="750" rx="20" fill="#fafbfd" stroke="#dce4ee" stroke-width="1.5"/>
+<text x="80" y="252" font-size="29" font-weight="600">围绕业务构建使用界面</text>
+<rect x="80" y="279" width="568" height="161" rx="15" fill="#eff5ff"/>
+<text x="104" y="320" class="heading blue">接入应用</text>
+<text x="104" y="358" class="body">自有界面 · 领域规则 · 业务数据</text>
+<text x="104" y="398" class="small">可直接使用平台能力，也可提供以下功能的使用界面</text>
+<path d="M215 442V536" class="edge plugin"/>
+<text x="235" y="496" class="small purple">承载插件页面</text>
+<path d="M510 442V536" class="edge run"/>
+<text x="530" y="496" class="small blue">调用</text>
+<rect x="80" y="540" width="270" height="220" rx="15" fill="#f4f0fa"/>
+<text x="104" y="582" class="heading purple">智能应用</text>
+<text x="104" y="622" class="body">用代码构建功能</text>
+<text x="104" y="663" class="small">插件包 → 配置发布</text>
+<text x="104" y="696" class="small">发布后直接打开</text>
+<text x="104" y="737" class="small purple">声明能力并绑定资源</text>
+<rect x="378" y="540" width="270" height="220" rx="15" fill="#eff5ff"/>
+<text x="402" y="582" class="heading blue">数字同事</text>
+<text x="402" y="622" class="body">按职责配置的执行主体</text>
+<text x="402" y="663" class="small">职责 · 行为边界</text>
+<text x="402" y="696" class="small">模型与授权资源</text>
+<text x="402" y="737" class="small blue">配置启用后由用户调用</text>
+<text x="80" y="820" class="body">智能应用与数字同事分别配置、各自使用。</text>
+<text x="80" y="856" class="small">数字同事不是插件绑定资源或插件任务目标。</text>
+<text x="80" y="918" class="small">按交付目标选择：开发应用、开发插件或配置执行主体。</text>
+<path d="M677 470H742" class="edge run"/>
+<text x="688" y="451" font-size="18" class="blue">使用</text>
+<text x="775" y="252" font-size="29" font-weight="600">PowerXI 企业智能运行平台</text>
+<rect x="785" y="279" width="344" height="150" rx="15" fill="#eff5ff"/>
+<text x="808" y="319" class="heading blue">模型与内容处理</text>
+<text x="808" y="359" class="body">推理生成 · 嵌入 · 重排序</text>
+<text x="808" y="398" class="body">OCR · 语音转写</text>
+<rect x="1162" y="279" width="344" height="150" rx="15" fill="#eef8f4"/>
+<text x="1185" y="319" class="heading green">工具与联网</text>
+<text x="1185" y="359" class="body">MCP 工具 · 外部系统</text>
+<text x="1185" y="398" class="body">联网搜索 · 网页读取</text>
+<rect x="785" y="457" width="344" height="150" rx="15" fill="#eef8f4"/>
+<text x="808" y="497" class="heading green">知识与文件</text>
+<text x="808" y="537" class="body">知识检索 · 本体</text>
+<text x="808" y="576" class="body">工作文件 · 资料库</text>
+<rect x="1162" y="457" width="344" height="150" rx="15" fill="#eff5ff"/>
+<text x="1185" y="497" class="heading blue">技能与流程</text>
+<text x="1185" y="537" class="body">技能指令 · SOP 步骤</text>
+<text x="1185" y="576" class="body">人工确认 · 结构化输出</text>
+<rect x="785" y="635" width="344" height="150" rx="15" fill="#eff5ff"/>
+<text x="808" y="675" class="heading blue">上下文与调度</text>
+<text x="808" y="715" class="body">对话 · 记忆 · 用户偏好</text>
+<text x="808" y="754" class="body">定时任务 · 运行结果</text>
+<rect x="1162" y="635" width="344" height="150" rx="15" fill="#f4f0fa"/>
+<text x="1185" y="675" class="heading purple">应用数据与配置</text>
+<text x="1185" y="715" class="body">插件数据 · 共享附件</text>
+<text x="1185" y="754" class="body">公共配置 · 个人设置</text>
+<rect x="785" y="822" width="721" height="107" rx="15" fill="#fff3e6"/>
+<text x="808" y="861" class="heading orange">身份与资源授权</text>
+<text x="808" y="901" class="body">登录 / SSO · 用户与组织 · 资源权限 · 能力及资源访问</text>
+<rect x="54" y="994" width="730" height="100" rx="15" fill="#f4f6f9"/>
+<rect x="810" y="994" width="735" height="100" rx="15" fill="#f4f6f9"/>
+<text x="78" y="1031" font-size="24" font-weight="500">接入方负责：业务界面、领域规则与业务数据</text>
+<text x="78" y="1067" font-size="21" fill="#627186">应用按自己的产品目标组织功能与用户体验</text>
+<text x="834" y="1031" font-size="24" font-weight="500">平台负责：通用能力与受控执行</text>
+<text x="834" y="1067" font-size="21" fill="#627186">对象与服务接口 · 结构化结果 · 按声明和授权使用</text>
+<text x="54" y="1120" font-size="18" fill="#627186">箭头表示承载、调用或能力使用关系；本图不描述服务部署。</text>
+<text x="1545" y="1120" font-size="18" text-anchor="end" fill="#627186">应用与插件的接口范围不同，按接入说明选择能力。</text>
+</svg>

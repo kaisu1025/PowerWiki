@@ -1,0 +1,111 @@
+---
+title: "接入企业 SSO"
+description: "配置企业 OIDC 身份源、应用登录入口和回调，并用测试用户验证完整会话。"
+icon: ShieldCheck
+---
+
+企业 SSO 让用户通过企业身份系统登录**接入应用**。PowerXI 校验企业身份并建立应用用户会话；后台管理员仍使用独立账号。
+
+接入应用不保存 Client Secret，不自行交换授权码。`/auth/start` 和 `/auth/callback` 由 PowerXI 提供。本页介绍应用成员使用企业身份系统登录 PowerXI 的流程。
+
+## 1. 确定公开地址和责任
+
+| 由谁准备 | 内容 |
+| --- | --- |
+| 部署维护者 | 平台公开 `PLATFORM_ORIGIN`、网关路由和可访问的企业身份系统 |
+| 企业身份管理员 | OIDC Web 客户端、Issuer、Client ID、Client Secret 与授权范围 |
+| PowerXI 管理员 | 站点、登录方式、身份源和启用状态 |
+| 接入应用开发者 | 登录入口、未登录提示，以及登录后的 `me()` 检查 |
+
+生产部署的身份源和发现到的各端点必须使用 HTTPS。回调地址为公开入口加 `/auth/callback`，例如 `https://platform.example.com/auth/callback`，不能填写前端或 API 的内部端口。
+
+## 2. 在企业身份系统创建客户端
+
+创建标准 OIDC Web 客户端，启用**授权码流程与 PKCE S256**。将 PowerXI 的完整回调地址加入允许列表，取得以下信息：
+
+| 字段 | 如何填写 |
+| --- | --- |
+| Issuer | 身份系统提供的 Issuer，可含租户路径；不是授权页 URL 或 PowerXI 的 `/oidc` |
+| Client ID | 企业身份系统中该 Web 客户端的标识 |
+| Client Secret | 客户端密钥，仅保存在 PowerXI 后台配置 |
+| Scope | 必须含 `openid`；通常为 `openid profile email`，按身份系统支持情况调整 |
+| 客户端认证方式 | 与身份源一致的 `client_secret_basic` 或 `client_secret_post` |
+
+平台服务器需要访问发现文档、授权码交换、JWKS 等端点；浏览器需要访问授权页面。只验证浏览器能打开登录页不足以证明服务端连接可用。
+
+## 3. 配置 PowerXI 站点
+
+1. 打开「管理 → 站点列表」，创建专用测试站点或打开目标站点。
+2. 登录方式选择「企业登录（OIDC）」，先保存为草稿。
+3. 填写上表的认证来源。已有来源的 Issuer 和 Client ID 只读；更换它们时添加新来源。密钥留空可保留已有值。
+4. 核对“开发接入信息”中的**企业编码与平台回调地址**，回到身份系统检查完全一致。
+5. 补齐凭据并启用认证来源，将站点设为启用状态后保存。
+
+多个可用认证来源时，平台让用户选择。已停用来源需先恢复；仅保存草稿不会开放登录。
+
+## 4. 在应用提供登录入口
+
+[完整应用示例](/examples/powerxi-application-example.zip)的 `src/lib/powerxi/auth.ts` 已实现企业编码校验和登录入口：
+
+```ts
+const path = ssoStartPath(organizationCode);
+location.assign(path); // /auth/start?organization=企业编码
+```
+
+该函数只生成同源平台路径，不填写用户、组织内部 ID 或密钥。也可直接使用 PowerXI `/login` 中的企业登录选项。
+
+```text
+应用登录入口 → PowerXI /auth/start → 企业身份系统
+    → PowerXI /auth/callback → 按需要补全资料 / 选择组织
+    → 应用首页 → SDK me() 确认当前用户
+```
+
+平台处理 state、nonce、PKCE、ID Token 与会话 Cookie。首次登录建立普通应用用户；缺少显示名称时进入资料补全。应用随后通过 `me()` 检查 `authSource`、站点与成员身份，不读取 HttpOnly Cookie 或自行持久化企业访问令牌。
+
+应用页面使用平台 `/login` 处理本地登录、首次改密和资料补全，不需要维护另一套账号表单。页面与会话检查见 `src/components/powerxi-example/application.tsx`。
+
+## 5. 验证登录结果
+
+| 检查 | 预期或处理 |
+| --- | --- |
+| 首次登录、再次登录 | 同一企业身份保持稳定映射，`me()` 显示正确站点与 `external` 来源 |
+| 登录后的资源访问 | 平台继续检查成员与资源权限 |
+| 回调不匹配、Issuer 不正确 | 核对公开入口、租户路径、客户端及大小写，不改为内部端口 |
+| `sso-offline` | 检查平台服务器到身份端点的网络、超时和服务状态 |
+| `sso-unavailable` / `sso-failed` | 核对站点启用状态、认证方式、密钥、回调及身份响应；重新从入口发起，不重复使用旧回调 |
+| 退出应用 | 调用平台 logout 撤销本平台会话；不等同于退出企业身份系统的全部会话 |
+
+使用真实身份源的登录、资料补全、权限拒绝和退出需在目标环境验收。配置完成后使用测试用户验证完整登录链路。
+
+<details>
+<summary>可选：用 Keycloak 搭建本地测试身份源</summary>
+
+工程提供 `recipes/sso/compose.yaml`、`powerxi-demo-realm.json` 和 `site-settings.example.json`。容器启动和 Realm 导入方式依据 [Keycloak 官方指南](https://www.keycloak.org/server/containers)。
+
+此配置供 **PowerXI 源码 development 环境**测试：网关为 `http://127.0.0.1:4100`，PowerXI 服务为 development 模式。发行包的 production 服务要求身份源 HTTPS，不能直接使用本节 HTTP Issuer。
+
+在示例工程根目录执行：
+
+```sh
+docker compose -f recipes/sso/compose.yaml up -d
+```
+
+| 测试配置 | 值 |
+| --- | --- |
+| Issuer | `http://127.0.0.1:8180/realms/powerxi-demo` |
+| Client ID / Secret | `powerxi-example` / `local-client-demo-only` |
+| 回调 | `http://127.0.0.1:4100/auth/callback` |
+| Scope / 认证方式 | `openid profile email` / `client_secret_basic` |
+| 测试用户 / 密码 | `demo.user` / `local-user-demo-only` |
+
+以上均为随示例公开的本地测试值，只用于独立测试身份源。企业环境使用自己的 HTTPS 地址、客户端和密钥。平台开发环境的启动见[源码开发](/docs/developers/build-release#源码开发与检查)，应用网关集成见[完整应用示例](/docs/developers/application-example)。
+
+按第 3 步新建测试站点并填写配置，再用测试用户完成企业登录。改变网关地址时，同步修改 Realm 的回调与源地址、平台公开地址，重建测试容器后再验证，不能只改浏览器 URL。
+
+测试完停止本次身份源：
+
+```sh
+docker compose -f recipes/sso/compose.yaml down
+```
+
+</details>

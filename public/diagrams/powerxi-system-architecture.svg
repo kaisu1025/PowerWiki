@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1130" viewBox="0 0 1600 1130" role="img" aria-labelledby="title desc">
+<title id="title">PowerXI 系统架构</title>
+<desc id="desc">请求从左向右，经同一个统一网关按路由分发。应用 API 调用智能执行服务，执行服务配合知识 Worker 处理资料；平台 API 加载和调用插件宿主，宿主通过受控接口回调平台 API。登录请求进入身份服务。可选 Studio 和管理工具通过管理 API 配置执行资源。共享内核和实例数据单独列示，不是额外的请求入口。</desc>
+<defs>
+  <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#3568bd"/></marker>
+  <marker id="purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7957a5"/></marker>
+  <marker id="orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a96b27"/></marker>
+  <style>
+    text{font-family:'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;fill:#233247}
+    .title{font-size:46px;font-weight:600}.heading{font-size:27px;font-weight:600}.body{font-size:22px}.small{font-size:19px;fill:#627186}.label{font-size:22px;font-weight:500;fill:#627186}.mono{font-family:Menlo,Consolas,monospace;font-size:21px}
+    .blue{fill:#3568bd}.purple{fill:#7957a5}.orange{fill:#a96b27}.green{fill:#287b63}
+    .edge{fill:none;stroke-width:2.1}.run{stroke:#3568bd;marker-end:url(#blue)}.plugin{stroke:#7957a5;marker-end:url(#purple)}.manage{stroke:#a96b27;marker-end:url(#orange)}
+  </style>
+</defs>
+<rect width="1600" height="1130" fill="#fff"/>
+<text x="54" y="70" class="title">PowerXI 系统架构</text>
+<text x="54" y="115" font-size="25" fill="#627186">一个公开入口，按路由分流；API 协调执行、插件与管理服务。</text>
+<path d="M54 145H1545" stroke="#e1e7ef" stroke-width="1.5"/>
+<text x="54" y="184" class="label">谁发起请求</text>
+<text x="370" y="184" class="label">统一网关如何分流</text>
+<text x="745" y="184" class="label">平台内部如何协作</text>
+
+<rect x="350" y="210" width="345" height="750" rx="20" fill="#fafbfd" stroke="#dce4ee" stroke-width="1.5"/>
+<rect x="745" y="210" width="800" height="750" rx="20" fill="#fafbfd" stroke="#dce4ee" stroke-width="1.5"/>
+
+<rect x="54" y="248" width="265" height="120" rx="15" fill="#fff" stroke="#dce4ee" stroke-width="1.5"/>
+<text x="76" y="287" class="heading">接入应用 / 客户端</text>
+<text x="76" y="323" class="body">网页 / 服务端请求</text>
+<text x="76" y="351" class="small">经公开入口访问平台</text>
+<rect x="370" y="248" width="305" height="120" rx="15" fill="#eff5ff"/>
+<text x="393" y="287" class="heading blue">应用与服务请求</text>
+<text x="393" y="324" class="mono blue">/platform/v2 · /api</text>
+<text x="393" y="352" class="small">业务页面转发至应用前端</text>
+<path d="M321 308H367" class="edge run"/>
+<path d="M677 308H782" class="edge run"/>
+<rect x="785" y="248" width="305" height="120" rx="15" fill="#eff5ff"/>
+<text x="808" y="287" class="heading blue">平台 API · 应用接口</text>
+<text x="808" y="323" class="body">会话 · 授权 · 资源</text>
+<text x="808" y="351" class="small">校验调用身份与访问范围</text>
+<path d="M1092 290H1159" class="edge run"/>
+<text x="1103" y="278" font-size="18" class="blue">执行</text>
+<rect x="1162" y="248" width="344" height="120" rx="15" fill="#eff5ff"/>
+<text x="1185" y="287" class="heading blue">智能执行服务</text>
+<text x="1185" y="323" class="body">任务执行 · 状态与检查点</text>
+<text x="1185" y="351" class="small">处理运行、暂停与恢复</text>
+
+<path d="M1334 370V427" class="edge run"/>
+<text x="1354" y="405" class="small">异步处理</text>
+<rect x="1162" y="430" width="344" height="110" rx="15" fill="#eef8f4"/>
+<text x="1185" y="469" class="heading green">知识 Worker</text>
+<text x="1185" y="505" class="body">解析 · 切分 · 向量与索引</text>
+
+<rect x="54" y="600" width="265" height="120" rx="15" fill="#fff" stroke="#dce4ee" stroke-width="1.5"/>
+<text x="76" y="639" class="heading">登录用户</text>
+<text x="76" y="675" class="body">登录与认证请求</text>
+<text x="76" y="703" class="small">页面与认证协议按路由分流</text>
+<rect x="370" y="600" width="305" height="120" rx="15" fill="#eff5ff"/>
+<text x="393" y="639" class="heading blue">身份路由</text>
+<text x="393" y="676" class="mono blue">/login · /auth · /oidc</text>
+<text x="393" y="704" class="small">登录页面与会话由 API 承接</text>
+<path d="M321 660H367" class="edge run"/>
+<path d="M677 660H782" class="edge run"/>
+<rect x="785" y="600" width="305" height="120" rx="15" fill="#eef8f4"/>
+<text x="808" y="639" class="heading green">身份服务</text>
+<text x="808" y="675" class="body">身份认证 · OIDC</text>
+<text x="808" y="703" class="small">可对接企业身份源</text>
+<rect x="1162" y="600" width="344" height="120" rx="15" fill="#f4f0fa"/>
+<text x="1185" y="639" class="heading purple">独立插件宿主</text>
+<text x="1185" y="675" class="body">可信插件加载 · 动作运行</text>
+<text x="1185" y="703" class="small">受控 SDK 回调平台 API</text>
+<path d="M1093 340H1125V660H1159" class="edge plugin" marker-start="url(#purple)"/>
+<text x="1162" y="579" class="small purple">API 加载 / 调用；宿主回调</text>
+
+<rect x="54" y="812" width="265" height="120" rx="15" fill="#fff" stroke="#dce4ee" stroke-width="1.5"/>
+<text x="76" y="851" class="heading">Studio / 管理工具</text>
+<text x="76" y="887" class="body">独立安装的可选管理界面</text>
+<text x="76" y="915" class="small orange">独立后台账号与权限</text>
+<rect x="370" y="812" width="305" height="120" rx="15" fill="#fff3e6"/>
+<text x="393" y="851" class="heading orange">管理路由</text>
+<text x="393" y="888" class="mono orange">/api/admin</text>
+<text x="393" y="916" class="small">/admin 页面转发至 Studio</text>
+<path d="M321 872H367" class="edge manage"/>
+<path d="M677 872H782" class="edge manage"/>
+<rect x="785" y="812" width="305" height="120" rx="15" fill="#fff3e6"/>
+<text x="808" y="851" class="heading orange">平台 API · 管理接口</text>
+<text x="808" y="887" class="body">管理请求校验与转发</text>
+<text x="808" y="915" class="small">与应用接口由同一 API 服务承载</text>
+<path d="M1092 872H1530V308H1509" class="edge manage" stroke-dasharray="7 6"/>
+<text x="1162" y="846" class="small orange">配置与管理执行资源</text>
+<text x="370" y="780" class="small">以上是同一网关的不同路由</text>
+
+<rect x="54" y="994" width="730" height="100" rx="15" fill="#f4f6f9"/>
+<rect x="810" y="994" width="735" height="100" rx="15" fill="#f4f6f9"/>
+<text x="78" y="1031" font-size="24" font-weight="500">共享实现：平台内核、Web 适配、协议与连接器</text>
+<text x="78" y="1067" font-size="21" fill="#627186">由服务复用的代码模块，不是新增服务或请求入口</text>
+<text x="834" y="1031" font-size="24" font-weight="500">部署存储：数据库、知识 / 工作桶、数据目录</text>
+<text x="834" y="1067" font-size="21" fill="#627186">每套部署服务一个业务应用，独立管理存储</text>
+<text x="54" y="1120" font-size="18" fill="#627186">实线：运行调用　虚线：管理与配置　紫色双向：插件调用与回调</text>
+<text x="1545" y="1120" font-size="18" text-anchor="end" fill="#627186">省略部分内部调用；构建 MCP 经专用路由进入执行服务。</text>
+</svg>

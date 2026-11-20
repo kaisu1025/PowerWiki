@@ -1,0 +1,119 @@
+{
+  "format": 1,
+  "id": "powerxi-capabilities-ocr",
+  "name": "附件文字识别示例",
+  "version": "1.2.0",
+  "entry": "dist/plugin.mjs",
+  "ui": {
+    "entry": "web/index.html"
+  },
+  "requires": {
+    "pluginApiMajor": 2,
+    "powerxiApiMajor": 2,
+    "features": [
+      "ocr-v1"
+    ]
+  },
+  "capabilities": [
+    "files:read",
+    "files:write",
+    "ocr:recognize"
+  ],
+  "actions": {
+    "ocrCapabilities": {
+      "access": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object"
+      }
+    },
+    "recognize": {
+      "access": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file": {
+            "type": "object",
+            "properties": {
+              "threadId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "threadId",
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "forceOcr": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requestId",
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object"
+      }
+    },
+    "getRecognition": {
+      "access": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object"
+      }
+    },
+    "cancelRecognition": {
+      "access": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object"
+      }
+    }
+  }
+}

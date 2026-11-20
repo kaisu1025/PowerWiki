@@ -1,0 +1,50 @@
+{
+  "name": "powerxi-docs",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev --hostname 127.0.0.1 --port 4300",
+    "dev:proxy": "HTTPS_PROXY=http://127.0.0.1:7897 HTTP_PROXY=http://127.0.0.1:7897 NODE_USE_ENV_PROXY=1 npm run dev",
+    "start": "next start --hostname 127.0.0.1 --port 4300",
+    "start:proxy": "HTTPS_PROXY=http://127.0.0.1:7897 HTTP_PROXY=http://127.0.0.1:7897 NODE_USE_ENV_PROXY=1 npm run start",
+    "types:check": "next typegen && tsc --noEmit",
+    "check:content": "node scripts/check-content.mjs",
+    "check": "npm run check:content && npm run types:check",
+    "examples:package": "node scripts/package-examples.mjs",
+    "docs:import": "node scripts/import-reference.mjs",
+    "prebuild": "npm run examples:package"
+  },
+  "dependencies": {
+    "@ai-sdk/react": "^4.0.166",
+    "@fumadocs/ai-chat": "^0.1.2",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "ai": "^7.0.162",
+    "cn": "^0.5.0",
+    "fumadocs-core": "16.17.10",
+    "fumadocs-mdx": "15.4.10",
+    "fumadocs-ui": "npm:@fumadocs/base-ui@16.17.10",
+    "lucide-react": "^1.61.0",
+    "mermaid": "^12.2.0",
+    "next": "16.4.2",
+    "next-themes": "^0.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/mdx": "^2.0.14",
+    "@types/node": "^26.6.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "github-slugger": "^2.0.0",
+    "postcss": "^8.5.31",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2"
+  },
+  "description": "PowerXI 中文帮助中心，基于 Fumadocs 与 Next.js。",
+  "engines": {
+    "node": ">=22"
+  }
+}

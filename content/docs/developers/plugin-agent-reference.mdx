@@ -1,0 +1,53 @@
+---
+title: "智能体插件开发参考"
+description: "为编程智能体提供插件规范、能力选择、代码位置和交付检查的集中入口。"
+icon: BookOpen
+---
+
+本页是[编程智能体构建](/docs/agent-building)中的插件开发参考索引。开发流程见[开发代码插件](/docs/developers/plugin-agent)；编程工具按需求读取下面的对应规范，不必一次加载整个帮助站点。
+
+[读取插件开发索引](/llms-plugins.txt)。文章也可通过页面的「复制 Markdown」或 `.md` 地址读取。下载工程的 `docs/powerxi/INDEX.md` 提供相同主题的离线参考；文档快照与 SDK 摘要记录在 `docs/powerxi/snapshot.json` 和 `vendor/sdk-snapshot.json`。
+
+## 开始实现前确认
+
+| 项目 | 依据 |
+| --- | --- |
+| 最终交付物 | 插件 ZIP，由 PowerXI 宿主与接入应用容器共同运行 |
+| 精确接口与版本 | 当前安装的 `@powerxi/plugin-sdk`、`@powerxi/contracts` 类型声明与工程锁文件 |
+| 页面与服务端职责 | [插件开发方式](/docs/developers/plugin-recipes)和[运行协议](/docs/developers/smart-applications#接入结构与职责) |
+| 清单、动作 Schema 和入口 | [插件开发参考](/docs/developers/plugin-reference) |
+| 需求与验收标准 | 用户需求及工程中的 `DEVELOPMENT.md` |
+
+平台 API、插件 API 主版本、服务端功能和浏览器通道分别按协议选择，不能把名称相似的声明当作同一种设置。具体对照见[不同声明的作用](/docs/developers/smart-applications#不同声明各自控制什么)。
+
+先查[平台能力总览](/docs/guide/capabilities)确认调用方。插件的记忆、偏好和受限工具使用 `runtime-services-v1`，见[运行服务](/docs/developers/plugin-services)。定时任务和人工交互仍由接入应用承接。
+
+## 按能力读取规范
+
+| 需求 | 必读参考 | 完整示例中的主要实现 |
+| --- | --- | --- |
+| 模型任务与文件 | [入门教程](/docs/developers/plugins) | `src/server/tasks/model.ts`、`src/server/actions/files.ts` |
+| 技能 | [接入技能](/docs/developers/plugin-skills) | `src/server/tasks/skill.ts` |
+| 知识问答与引用 | [接入知识库](/docs/developers/plugin-knowledge) | `src/server/tasks/knowledge.ts` |
+| 多步骤流程 | [接入 SOP](/docs/developers/plugin-sop) | `src/server/tasks/sop.ts` |
+| MCP 工具 | [接入工具](/docs/developers/plugin-tools) | `src/server/tasks/mcp.ts` |
+| 独立 OCR | [接入 OCR](/docs/developers/plugin-ocr) | `src/server/actions/ocr.ts`、`src/integration/parent-upload.ts` |
+| 语音输入 | [插件语音](/docs/developers/plugin-audio) | `src/web/audio/`、`src/integration/parent-audio.ts` |
+| 自定义数据或共享附件 | [数据实战](/docs/developers/plugin-records)、[数据与迁移](/docs/developers/plugin-data) | `src/server/actions/records.ts`、`recipes/records/` |
+| 联网检索 | [联网配置与接入](/docs/admin/web) | `recipes/web-research/SKILL.md`，复用技能任务 |
+
+[插件模板](/examples/powerxi-plugin-starter.zip)默认运行模型、身份与文件示例，也已包含表中的其他能力实现。切换示例时同时核对构建配置、清单和任务实现，见[能力示例文件对照](/docs/developers/plugin-recipes#示例工程中的对应位置)。
+
+## 保留运行边界
+
+- 身份、站点应用和发布来源由本次调用提供；资源绑定不会扩大应用成员权限。
+- 原任务按任务 ID 查询。同次提交重试保留 `requestId` 与参数；观察断开不取消执行，未知外部写入需先核实。
+- 审批和 SOP 暂停交互由用户针对原交互处理，插件后端不自动批准或重放。
+- 工作文件保持当前用户归属；共享附件和应用业务表需要明确的数据访问规则。
+- 自定义表在维护流程中准备，插件加载与页面打开不执行迁移。
+
+完整语义见[任务、审批与恢复](/docs/guide/conversations)、[身份与会话](/docs/guide/login)及[插件运行协议](/docs/developers/smart-applications)。
+
+## 交付前确认
+
+运行 `bun run deliver`，填写 `DELIVERY.md`。静态报告只记录实际执行的类型、清单与包检查，页面交互与真实能力验证单独说明。检查范围见[插件校验与交付](/docs/developers/plugin-delivery)，平台操作见[发布与维护](/docs/developers/plugin-maintenance)。

@@ -1,0 +1,176 @@
+---
+title: "在插件中使用 MCP 工具"
+description: "配置工具、声明技能依赖并从代码插件发起任务，核对真实工具调用。"
+icon: Wrench
+---
+
+本教程使用一个已接入的只读查询工具，完成：**配置 MCP 服务 → 开放工具 → 发布依赖该工具的技能 → 插件绑定技能 → 发起任务 → 核对工具执行结果**。
+
+代码插件通过 PowerXI 的任务执行链使用 MCP 工具。模型按任务选择工具时使用技能；需要明确指定执行步骤、工具和参数来源时使用 SOP 的“调用工具”节点。两种方式都沿用平台的权限、审批和执行记录。
+
+## 示例文件对应关系
+
+[下载完整示例工程](/examples/powerxi-plugin-starter.zip)，MCP 场景使用以下文件：
+
+| 文件 | 用途 |
+| --- | --- |
+| `recipes/mcp.manifest.json` | 完整的 MCP 场景清单，声明 `toolLookup` 技能绑定 |
+| `src/server/tasks/mcp.ts` | 发起工具查询任务、查询状态与取消 |
+| `recipes/tool-lookup/SKILL.md` | 用于在平台创建工具查询技能的模板 |
+| `recipes/tool-lookup/README.md` | 离线可读的完整配置与验证步骤 |
+
+MCP 场景通过 `skill` 资源绑定工具查询技能，工具连接和鉴权由 PowerXI 管理。构建时 `mcp.ts` 编译进插件服务端入口。
+
+## 1. 准备一个可用工具
+
+管理员打开「能力 → 连接」，添加或选择 MCP 服务，完成鉴权并读取工具列表。[连接配置步骤](/docs/admin/connections#添加一个连接)。
+
+在「能力 → 工具」选择一个适合测试的只读查询工具：
+
+1. 核对所属连接、工具启用状态、实际输入参数与返回结构。
+2. 核对工具 ID 和实际调用名称，后面用于技能依赖与指令。
+3. 设置通用 Agent 使用范围，并确认测试成员有相应资源权限。
+4. 用有效参数测试一次，核对实际返回结果。
+
+工具可用性由服务、工具状态、使用范围和当前用户授权共同决定。只把工具写入技能说明，不能替代平台配置。
+
+## 2. 创建依赖该工具的技能
+
+[下载能力实战工程](/examples/powerxi-plugin-starter.zip)，找到 `recipes/tool-lookup/SKILL.md`。它是供管理员创建技能使用的模板，不是插件入口代码。
+
+把模板中的两处信息替换为实际值：
+
+| 模板内容 | 填写什么 |
+| --- | --- |
+| `metadata.toolIds` 中的 `YOUR_TOOL_ID` | 本站点实际可用的工具 ID |
+| 指令中的 `YOUR_TOOL_NAME` | 该工具的实际调用名称 |
+
+模板结构如下：
+
+```md title="recipes/tool-lookup/SKILL.md · 模板"
+---
+name: tool-lookup
+description: 根据用户输入调用指定的只读查询工具，并整理实际返回的结果。
+metadata:
+  toolIds:
+    - YOUR_TOOL_ID
+---
+
+# 只读工具查询
+
+1. 从用户输入中提取查询条件，缺少必需参数时请求补充。
+2. 调用 YOUR_TOOL_NAME，参数符合平台提供的工具定义。
+3. 根据工具实际返回整理结果；无数据或失败时明确说明。
+```
+
+在「能力 → 技能」新建技能，将修改后的完整内容填入 `SKILL.md` 编辑器，保存并发布。平台会校验 `metadata.toolIds` 指定的工具依赖是否可用；声明依赖本身不会扩大工具权限。
+
+本例使用通用 Agent 的执行范围，按技能发布和测试用户授权验证，无需绑定数字同事。技能编写细节见[技能](/docs/admin/skills)。
+
+## 3. 选择 MCP 场景并配置绑定
+
+技能的通用接入流程见[接入技能](/docs/developers/plugin-skills)，本场景使用专用的 `toolLookup` 别名绑定工具查询技能。
+
+在工程根目录切换到 MCP 场景：
+
+```sh
+cp recipes/tasks.plugin.config.ts plugin.config.ts
+cp recipes/mcp.manifest.json plugin.json
+```
+
+将 `src/server/tasks/index.ts` 改为：
+
+```ts title="src/server/tasks/index.ts"
+export { startTask, getTask, cancelTask } from './mcp';
+```
+
+配套 `plugin.json` 已声明：
+
+- `tasks:run` 能力。
+- `resource-bindings-v1`、`tasks-v1`、`skill-task-v1` 功能。
+- `toolLookup` 技能资源别名。
+
+`toolLookup` 在发布草稿中绑定到上一步发布的技能。工具依赖写在技能中，插件清单的资源绑定类型使用 `skill`。
+
+## 4. 从页面触发工具执行
+
+实际调用位于 `src/server/tasks/mcp.ts`：
+
+```ts title="src/server/tasks/mcp.ts"
+import type { PluginCall } from '@powerxi/plugin-sdk';
+import type { TaskInput } from '../../shared/contracts';
+import { tasks } from './shared';
+
+// 通过绑定的工具查询技能使用 MCP，连接与鉴权由 PowerXI 管理。
+export const startTask = (input: TaskInput, call: PluginCall) =>
+  tasks(call).start({
+    requestId: input.requestId,
+    prompt: `请使用本次绑定技能完成以下只读工具查询。根据实际工具返回回答；缺少必填参数或调用失败时明确说明。\n${input.prompt}`,
+    target: { binding: 'toolLookup' },
+  });
+
+export const getTask = (id: string, call: PluginCall) => tasks(call).get(id);
+export const cancelTask = (id: string, call: PluginCall) => tasks(call).cancel(id);
+```
+
+`input` 包含页面提交的 `requestId` 和 `prompt`；`tasks(call)` 是工程提供的宿主能力检查，返回 `call.platform.tasks`。
+
+调用顺序与文件对应为：
+
+```text
+src/web/main.ts                 用户提交查询条件
+    ↓ actions.call('startTask')
+src/server/actions/tasks.ts    接收动作参数
+    ↓
+src/server/tasks/mcp.ts       启动 toolLookup 工具查询任务
+    ↓
+PowerXI 执行引擎                加载技能、核验工具范围、执行工具
+    ↓
+src/web/main.ts                 查询原任务并展示返回文本
+```
+
+页面不传工具服务凭据，也不传用户或站点身份；宿主提供逐调用上下文。插件 SDK 的工具使用入口是任务与已绑定资源，明确只读、无需审批且已授权的工具可使用 `runtime-services-v1` 的 `getTool(id).execute()`，见[受限工具直调](/docs/developers/plugin-services#4-执行只读工具)。需要写入或审批时继续使用任务执行链。
+
+## 5. 构建、发布并核对实际调用
+
+```sh
+bun install
+bun run check
+bun run build
+```
+
+得到 `dist/powerxi-capabilities-mcp-1.2.0.zip`。
+
+1. 管理员创建测试智能应用，上传 ZIP 并保存，在发布草稿中把 `toolLookup` 绑定到查询技能，然后发布。
+2. 有权限的测试应用用户登录接入应用，打开该智能应用。
+3. 输入符合工具参数要求的查询条件，明确要求使用指定工具查询，提交后刷新任务状态。
+4. 根据任务或运行标识，在接入应用任务详情、或管理员的 [Traces 与日志](/docs/admin/observability#推荐排查路径)中核对工具名称、参数、执行状态和实际返回。
+5. 将页面输出与工具记录对照，再验证无数据、参数缺失或调用失败时的表现。
+
+本例页面展示任务文本；模型文字中的“已查询”不能代替工具执行记录。管理员的连接测试、模型生成结果与插件用户的真实调用应分别验证。
+
+`bun run dev` 使用本地模拟，不会连接 MCP 服务或执行工具。任务功能需要发布后以应用用户身份打开并验证，不能用管理员预览代替。
+
+## 用 SOP 明确安排工具步骤
+
+需要固定调用哪个工具、在何时调用，以及参数来自哪里时，可复用同一工程的 SOP 实现：
+
+1. 在「能力 → SOP」创建可用于通用 Agent 的流程。
+2. 添加“调用工具”节点，选择已授权工具，按工具参数结构配置输入来源，再连接返回结果节点。
+3. 保存并发布流程。
+4. 复制 `recipes/sop.manifest.json` 为 `plugin.json`，让 `src/server/tasks/index.ts` 从 `./sop` 导出任务实现。
+5. 构建并上传，在发布草稿中把 `workflow` 绑定到该 SOP，再由测试应用用户执行。
+
+对应代码为 `src/server/tasks/sop.ts`，启动 `target: { binding: 'workflow' }`。具体操作见[接入 SOP](/docs/developers/plugin-sop)。
+
+遇到审批或人工暂停时，由用户在接入应用的任务交互界面明确操作；工具仍经过原生授权、审批和审计。插件后端不自动同意审批，执行结果未知的写入操作也不应盲目重放。
+
+## 调用没有发生时
+
+| 现象 | 优先检查 |
+| --- | --- |
+| 技能发布提示工具依赖不可用 | `metadata.toolIds` 是否为真实 ID，工具及连接是否有效 |
+| 已绑定技能但找不到工具 | 通用 Agent 使用范围、测试成员与资源权限是否满足 |
+| 任务回答了内容但没有工具记录 | 技能是否明确要求调用，参数是否齐全，是否绑定到了正确技能 |
+| 任务等待人工操作 | 在接入应用任务交互界面处理对应审批或暂停，再查询原任务 |
+| 需要固定工具与参数映射 | 使用 SOP 的调用工具节点配置执行步骤 |

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PowerXI 能力实战</title>
+  <style>/*PLUGIN_STYLE*/</style>
+</head>
+<body>
+  <h1>PowerXI 能力实战</h1>
+  <p id="identity">正在连接应用容器…</p>
+  <fieldset disabled>
+    <legend>1. 准备任务输入</legend>
+    <label for="prompt">直接输入内容，或导入 UTF-8 文本文件</label>
+    <textarea id="prompt" rows="5" maxlength="19000">PowerXI 提供身份、模型任务和文件能力。代码插件负责自己的界面与业务规则，通过 SDK 使用这些能力。</textarea>
+    <div class="controls"><input id="file" type="file" accept=".txt,.md,text/plain,text/markdown"><button id="import" type="button">导入文件</button></div>
+  </fieldset>
+  <fieldset disabled>
+    <legend>2. 执行任务</legend>
+    <div class="controls"><button id="start" type="button">提交任务</button><button id="refresh" type="button" disabled>刷新状态</button><button id="cancel" type="button" disabled>取消任务</button><button id="details" type="button" disabled>任务详情与人工交互</button></div>
+    <p id="task">尚未提交任务。</p>
+    <pre id="result" aria-label="任务结果" aria-live="polite"></pre>
+    <ul id="citations" aria-label="知识引用"></ul>
+  </fieldset>
+  <fieldset disabled>
+    <legend>3. 导出结果</legend>
+    <button id="save" type="button" disabled>保存为工作文件</button>
+    <a id="download" hidden>下载 summary.md</a>
+  </fieldset>
+  <p role="status" aria-live="polite">等待连接…</p>
+  <script type="module">/*PLUGIN_SCRIPT*/</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "title": "管理配置",
+  "icon": "Settings2",
+  "pages": [
+    "index",
+    "---基础配置---",
+    "permissions",
+    "sso",
+    "models",
+    "web",
+    "connections",
+    "---能力资源---",
+    "knowledge",
+    "skills",
+    "sop",
+    "ontology",
+    "---应用交付---",
+    "coworkers",
+    "applications",
+    "---质量与运行---",
+    "observability",
+    "evaluations"
+  ],
+  "defaultOpen": false
+}

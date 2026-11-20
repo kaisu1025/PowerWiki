@@ -1,0 +1,18 @@
+{
+  "title": "部署运维",
+  "icon": "Server",
+  "pages": [
+    "index",
+    "---准备环境---",
+    "configuration",
+    "deployment",
+    "studio",
+    "---运行与变更---",
+    "runtime",
+    "upgrades",
+    "data-maintenance",
+    "---参数查询---",
+    "configuration-reference"
+  ],
+  "defaultOpen": false
+}

@@ -1,0 +1,16 @@
+# PowerXI 接入应用开发
+
+先创建 CLI 工程，再将示例 src/ 放入空白工程。SDK 由 CLI 配套提供。
+
+- [通过 CLI 创建接入应用](/docs/developers/quickstart.md)
+- [开发一个接入应用](/docs/developers/application-example.md)
+- [API 与 SDK](/docs/developers/api-sdk.md)
+- [使用运行对象与配套服务](/docs/developers/runtime-objects.md)
+- [获取结构化输出](/docs/developers/structured-output.md)
+- [在应用中承载代码插件](/docs/developers/application-plugins.md)
+- [处理审批与 SOP 人工交互](/docs/developers/application-interactions.md)
+- [接入记忆与用户偏好](/docs/developers/application-personalization.md)
+- [接入定时任务](/docs/developers/application-schedules.md)
+- [接入语音转写](/docs/developers/application-audio.md)
+- [API 接口索引](/docs/developers/api-reference.md)
+- [接入企业 SSO](/docs/admin/sso.md)

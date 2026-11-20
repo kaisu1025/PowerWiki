@@ -1,0 +1,10 @@
+{
+  "title": "帮助与排障",
+  "icon": "CircleQuestionMark",
+  "pages": [
+    "index",
+    "faq",
+    "troubleshooting"
+  ],
+  "defaultOpen": false
+}

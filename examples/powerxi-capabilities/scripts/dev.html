@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PowerXI 能力 · 本地模拟</title>
+  <style>
+    body { margin: 24px; font: 14px/1.7 system-ui, sans-serif; color: #242629; }
+    h1 { font-size: 20px; margin-bottom: 8px; }
+    p { color: #666; }
+    iframe { width: 100%; height: 860px; border: 1px solid #ddd; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>PowerXI 能力 · 本地模拟</h1>
+  <p>此页面使用本地内存模拟任务、OCR 与文件，不连接 PowerXI 或模型，不识别图片内容。刷新状态会返回带“本地模拟”标记的固定演示结果；关闭服务后数据丢失。真实能力请在 PowerXI 测试应用中验证。</p>
+  <iframe src="/plugin" title="插件页面" sandbox="allow-scripts allow-downloads"></iframe>
+  <p role="status" aria-live="polite">等待插件连接…</p>
+  <script>
+    const frame = document.querySelector('iframe');
+    const status = document.querySelector('[role="status"]');
+    let activePort;
+    window.addEventListener('message', event => {
+      if (event.source !== frame.contentWindow || event.data?.type !== 'powerxi:ready') return;
+      activePort?.close();
+      const channel = new MessageChannel();
+      activePort = channel.port1;
+      channel.port1.onmessage = async event => {
+        const { id, method, input } = event.data ?? {};
+        if (!Number.isSafeInteger(id)) return;
+        try {
+          if (!['actions.call', 'files.upload', 'files.download'].includes(method)) throw new Error('本地模拟未提供此方法。');
+          let payload = input;
+          if (method === 'files.upload' && input?.bytes instanceof ArrayBuffer) {
+            const bytes = new Uint8Array(input.bytes);
+            let binary = '';
+            for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+            payload = { name: input.name, mediaType: input.mediaType, base64: btoa(binary) };
+          }
+          const response = await fetch(method === 'actions.call' ? '/actions' : '/files', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(method === 'actions.call' ? input : { method, input: payload }),
+          });
+          const body = await response.json();
+          if (!response.ok) throw new Error(body.error || '动作调用失败。');
+          channel.port1.postMessage({ id, result: body.result });
+        } catch (error) {
+          channel.port1.postMessage({ id, error: error instanceof Error ? error.message : '动作调用失败。' });
+        }
+      };
+      frame.contentWindow.postMessage({ type: 'powerxi:connect', features: /*DEV_FEATURES*/, readOnly: false }, '*', [channel.port2]);
+      status.textContent = '插件已连接本地模拟服务，不会调用真实 PowerXI。';
+    });
+  </script>
+</body>
+</html>

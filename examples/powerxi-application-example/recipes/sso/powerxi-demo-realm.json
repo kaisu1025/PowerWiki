@@ -1,0 +1,15 @@
+{
+  "realm":"powerxi-demo","enabled":true,"displayName":"PowerXI 本地 SSO 测试",
+  "sslRequired":"none",
+  "clients":[{
+    "clientId":"powerxi-example","name":"PowerXI 接入示例","enabled":true,"protocol":"openid-connect",
+    "publicClient":false,"secret":"local-client-demo-only","clientAuthenticatorType":"client-secret",
+    "standardFlowEnabled":true,"directAccessGrantsEnabled":false,"serviceAccountsEnabled":false,
+    "redirectUris":["http://127.0.0.1:4100/auth/callback"],"webOrigins":["http://127.0.0.1:4100"],
+    "attributes":{"pkce.code.challenge.method":"S256"}
+  }],
+  "users":[{
+    "username":"demo.user","enabled":true,"firstName":"Demo","lastName":"User","email":"demo.user@example.test","emailVerified":true,
+    "credentials":[{"type":"password","value":"local-user-demo-only","temporary":false}]
+  }]
+}

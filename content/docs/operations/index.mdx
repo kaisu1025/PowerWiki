@@ -1,0 +1,37 @@
+---
+title: "部署运维"
+description: "先确认运行模式，再准备环境、检查服务和维护版本与数据。"
+icon: Server
+---
+
+开始操作前，先确认部署模式。CLI 项目、PowerXI 源码环境和手工部署的配置位置与启停命令不同。
+
+## 确认你的环境
+
+| 运行模式 | 主要配置 | 从这里开始 |
+| --- | --- | --- |
+| CLI 创建的接入项目 | `.powerxi/environment/bundle/runtime.env` | [创建与启动项目](/docs/developers/quickstart) |
+| PowerXI 源码 development | `.local/environments/development/bundle/runtime.env` | [源码开发与检查](/docs/developers/build-release#源码开发与检查) |
+| 手工部署完整运行包 | 显式选择的包外配置 | [独立部署](/docs/operations/deployment) |
+
+## 准备环境
+
+- [环境与网络配置](/docs/operations/configuration)：公开网关、默认 Web 路由、内网允许源和代理。
+- [独立部署](/docs/operations/deployment)：为手工部署规划资源、安装并激活版本、验证就绪。
+
+每套部署独立维护数据库、运行角色、桶、密钥和数据目录，运行进程不持有 owner。
+
+## 运行与变更
+
+| 目标 | 阅读 | 核对重点 |
+| --- | --- | --- |
+| 启动、停止或判断服务异常 | [启停与运行检查](/docs/operations/runtime) | 所选环境、状态采集时间、进程与日志 |
+| 切换平台版本或更新 SDK/CLI | [升级与回滚](/docs/operations/upgrades) | 更新对象、版本配套、停写与预检 |
+| 搬迁数据、轮换密钥或重建索引 | [备份、迁移与凭据](/docs/operations/data-maintenance) | 同一时点备份、恢复演练、在途任务 |
+| 查看执行用量与调用链路 | [用量与可观测性](/docs/admin/observability) | 具体运行标识、模型与工具阶段 |
+
+## 查询参数或排查问题
+
+已知要修改的参数时查[运行参数参考](/docs/operations/configuration-reference)；遇到具体现象时查[故障排查](/docs/help/troubleshooting)。HTTP 就绪后，仍需在目标环境验证模型、SSO、文件执行和所需外部连接。
+
+管理界面独立部署，通用安装器默认启用 Studio，手工部署可按[Studio 安装](/docs/operations/studio)补装。平台无界面运行时，应用、插件与管理 API 仍可用。

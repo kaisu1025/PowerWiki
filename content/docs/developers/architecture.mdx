@@ -1,0 +1,106 @@
+---
+title: "平台架构"
+description: "了解统一网关、执行引擎、身份与数据资源的关系。"
+icon: Waypoints
+---
+
+PowerXI 是企业智能运行平台，提供与具体业务无关的底层能力。接入应用独立维护界面、业务规则与业务数据，通过公开 API/SDK 和 MCP 使用通用能力，不构成框架的必要依赖。
+
+本页供框架维护者理解模块、存储和运行拓扑。应用接入者可先阅读[框架职责与接入边界](/docs/guide/framework-boundaries)，再进入对应开发教程。
+
+## 模块与调用关系
+
+下图采用当前随包运行拓扑，包含网关、Web 适配、管理控制台和执行服务。它描述 PowerXI 的具体交付方式，通用内核与具体 Web 框架的依赖边界见下表。
+
+```mermaid
+flowchart LR
+  Consumer[接入应用或任意客户端] -->|公开 API / SDK| Gateway
+  Admin[平台管理员] --> Gateway
+  subgraph Framework[PowerXI 框架]
+    Gateway[统一网关] --> Console[管理控制台]
+    Gateway --> API[身份服务与公开 API]
+    Console -->|管理 SDK| API
+    API --> Agent
+    API --> PluginHost[独立插件宿主]
+    Agent --> Data[(框架数据库与存储)]
+    API --> Data
+  end
+  Agent -->|MCP| External[接入方工具与自有数据]
+```
+
+接入方可以是网页、服务端应用或其他公开协议客户端，框架不要求存在特定产品前端。统一从网关访问身份服务与公开 API，不使用内部服务端口。未配置接入应用前端且已启用 Studio 时，网关首页进入 Studio；无 Studio 时平台以无界面模式运行，首页提供平台元信息。
+
+| 模块 | 职责 |
+| --- | --- |
+| 执行引擎与知识 Worker | 模型、工具、持久运行、SOP、调度、知识处理和文件执行 |
+| 平台 API/Web 应用 | 承载身份适配页面与 `/platform/v2` HTTP 接口 |
+| 可选 Studio | 通过独立管理 SDK 提供配置界面；账号、权限、审计与管理 API 由平台提供 |
+| 插件宿主 | 可信代码插件加载、动作及生命周期 |
+| 平台内核 | 与具体 Web 框架分离的通用业务能力 |
+| Next.js 适配层 | 路由、Cookie、Server Actions 与共享 UI |
+| 应用 / 管理 / 插件 SDK、contracts 与 CLI | 产品对接、类型、校验与项目工具 |
+
+内核不依赖 Next.js 或 React，产品不导入平台内部实现。
+
+## 源码职责
+
+| 目录 | 职责 |
+| --- | --- |
+| `apps/api` | 身份页面、应用 API 与管理 API |
+| `apps/studio` | 独立管理界面及本地表单适配 |
+| `apps/agent/src/engine` | 执行对象、模型、检查点与运行状态 |
+| `apps/agent/src/services`、`workers` | 知识、OCR、语音、联网、调度与知识 Worker |
+| `apps/plugin-host`、`packages/plugin-core` | 独立插件宿主、包校验、生命周期与应用受限数据连接 |
+| `packages/platform/src/runtime`、`src/admin` | 执行适配与授权后的管理查询 |
+| `packages/next-adapter` | Web 路由、会话和共享界面适配 |
+| `packages/sdk`、`admin-sdk`、`plugin-sdk` | 应用、管理与插件公开接口 |
+| `packages/client-core` | 应用与管理 SDK 共享的内部传输实现，由各 SDK 编入自身产物 |
+| `packages/contracts/src/schemas` | 统一协议 Schema 与推导类型 |
+| `scripts/{checks,build,packaging,deployment,environments,isolation,database,release}` | 按任务组织检查、构建、部署与维护工具 |
+
+平台内核不依赖具体 Web 框架，应用不导入上述内部实现。Studio 不持有数据库和执行服务凭据。详见[管理 SDK](/docs/developers/admin-sdk)及[Studio 安装](/docs/operations/studio)。
+
+## 账号与权限
+
+身份模块维护 `AdminUser/AdminSession` 与 `Account/Membership/Session` 两组通用模型，分别用于后台管理和应用用户调用。授权校验涵盖组织、成员和资源归属，客户端填写的 ID 不能替代权限。
+
+构建凭据由后台账号签发并绑定站点；MCP 构建入口与成员 API 分别校验。[账号权限指南](/docs/admin/permissions)。
+
+## 数据归属
+
+| 位置 | 数据 |
+| --- | --- |
+| PostgreSQL public | 组织、账号、授权、配置、业务运行、审计与文件索引 |
+| 同库智能执行与知识 Schema | 消息、记忆、检查点、调度、评估、知识片段和向量 |
+| 知识桶 / 工作文件桶 | 知识资源、工作文件、不可变元数据和交付记录 |
+| 数据根目录 | 工作目录、观测数据、日志和临时文件 |
+| 应用独立 Schema | 对应智能应用的自定义业务表 |
+
+每套部署接入一个业务应用，使用独立数据库、运行角色、桶、密钥和数据目录。数据库结构维护使用离线身份，运行进程不持有 owner。
+
+## 扩展边界
+
+客户、订单与业务规则由产品自管，通过 MCP 工具接入；数字同事、技能和 SOP 使用当前实例授权资源。平台不为具体产品建立专用代码分支。
+
+代码插件运行在独立 Cordis 宿主中，并通过受控 SDK 复用已有智能执行。宿主仅加载管理员维护的可信代码，不是恶意代码安全沙箱。
+
+## 当前运行边界
+
+- 当前默认运行拓扑为单 Agent、单知识 Worker；多 Agent 扩容还需要共享 PubSub 和运行协调，仅共享数据库不够。
+- 任务恢复依赖完整检查点与当前授权，断开 HTTP 只结束观察。
+- 升级要求目标程序与实际数据库迁移摘要一致（`exact`），不自动迁移结构；程序回滚不会恢复业务数据或外部写入。
+
+## 回归测试
+
+在 PowerXI 源码根目录执行 `bun run check`，或用 `bun run check:regression` 单独运行回归。数据库套件默认跳过；启用前应准备可丢弃专用库，名称必须为 `powerxi_regression_test` 或其 `_数字` 后缀。
+
+配置 `POWERXI_TEST_DATABASE_URL` 后，先应用对应版本的迁移，再执行回归：
+
+```sh
+DATABASE_URL="$POWERXI_TEST_DATABASE_URL" bun --no-env-file x --no-install prisma migrate deploy --config packages/db/prisma.config.ts
+bun run check:database
+```
+
+空库基线与关键管理 API 的验证见[数据库验收](/docs/operations/data-maintenance#源码数据库与管理-api-验收)。完整检查与构建步骤见[构建与发布](/docs/developers/build-release)。目标环境的真实账号、模型、SSO 与外部连接仍需单独验收。
+
+更多细节：[开发第一个插件](/docs/developers/plugins) · [部署运维](/docs/operations)

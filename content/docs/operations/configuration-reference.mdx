@@ -1,0 +1,111 @@
+---
+title: "运行参数参考"
+description: "查询运行包的入口、内部端口、MCP、插件限制和观测参数。"
+icon: List
+---
+
+本页是 PowerXI 当前运行包的参数索引。首次配置入口、内网允许源或代理时，先阅读[环境与网络配置](/docs/operations/configuration)。下表默认值描述当前交付方式，不能作为通用内核的固定拓扑。
+
+## 参数速查
+
+修改本实例 `runtime.env` 后重启。配置位置见[环境与网络配置](/docs/operations/configuration)；CLI 项目使用 `.powerxi/environment/bundle/runtime.env`。通常先确认公开入口和允许访问的源，再按需要调整其余参数。
+
+### 入口与内部服务
+
+| 参数 | 用途与约束 |
+| --- | --- |
+| `PLATFORM_ORIGIN` | 浏览器使用的公开入口，反向代理保留公开 Host |
+| `GATEWAY_HOST`、`GATEWAY_PORT` | 网关监听地址与端口 |
+| `PRODUCT_WEB_URL` | 接入应用前端的上游地址 |
+| `PRODUCT_HOME_PATH`、`PRODUCT_NAME` | 接入应用首页路径与名称 |
+| `POWERXI_STUDIO_ENABLED` | 是否启用管理界面，通用安装器默认启用 |
+| `POWERXI_STUDIO_URL` | 已独立运行的 Studio origin |
+| `POWERXI_STUDIO_DIRECTORY` | 由平台监督启动的 Studio 制品目录，与 URL 二选一 |
+| `POWERXI_STUDIO_PORT` | Studio 内部监听端口 |
+| `POWERXI_API_PORT` | 手工部署默认 API 端口：3102 |
+| `IDENTITY_PORT` | 手工部署默认身份服务端口：2101 |
+| `POWERXI_PLUGIN_PORT` | 本机专用插件宿主端口，默认 `GATEWAY_PORT + 8`，不作为公开上游 |
+
+SSO 回调为公开入口下的 `/auth/callback`，issuer 为 `${PLATFORM_ORIGIN}/oidc`。跨机器部署还需设置对应内部 URL；上表内部端口不作为用户访问入口。
+
+插件宿主由统一启停管理，就绪检查为 `/health`，日志为 `POWERXI_DATA_ROOT/logs/plugin.log`。代码包保存在数据根目录的 `plugins/packages`，升级时保留。宿主只加载管理员维护的可信插件，Cordis 不提供系统安全沙箱。
+
+数据库部署、任务预检和版本清理见[插件发布与维护](/docs/developers/plugin-maintenance)；数据隔离与附件见[插件数据与迁移](/docs/developers/plugin-data)。
+
+### 连接与授权
+
+| 参数 | 用途与约束 |
+| --- | --- |
+| `CONNECTOR_ALLOWED_ORIGINS` | 逗号分隔的精确 origin，即协议、主机与端口；不含路径或通配符。HTTPS 解析到内网或 `198.18.0.0/15` 也需允许 |
+| `HTTP_PROXY`、`HTTPS_PROXY` | 本实例的外部 HTTP(S) 代理，也支持小写；未配置时直连，不继承 shell 代理 |
+| `NO_PROXY` | 直连排除地址，也支持小写 |
+| `NODE_USE_ENV_PROXY` | Node.js 服务使用环境代理时设为 `1` |
+| `AUTHORING_MCP_PUBLIC_URL` | 构建客户端使用的完整公开地址；生产用 HTTPS，自定义 Agent 端口需显式设置 |
+| `MCP_STDIO_SERVERS` | 部署侧声明的本地 MCP 服务，使用绝对命令，并显式配置子进程 PATH 和密钥 |
+| `MCP_OAUTH_CLIENTS` | MCP 服务预注册 OAuth 客户端，issuer 绑定服务方 |
+| `MCP_OAUTH_CLIENT_METADATA_URL` | OAuth 客户端元数据的公开 HTTPS 地址 |
+
+MCP OAuth 回调为本平台 `/auth/callback`，与站点 SSO 独立。换密钥后重启 Agent 并重新授权。
+
+代理的后台操作和 `runtime.env` 示例见[配置 HTTP(S) 代理](/docs/operations/configuration#配置-https-代理)。配置了代理入口后仍需测试实际连接；访问规则由代理软件和宿主网络决定。
+
+### 文件、插件包与执行
+
+文件大小参数的单位为字节，超时参数的单位为毫秒。
+
+| 参数 | 默认值 | 用途 |
+| --- | --- | --- |
+| `KNOWLEDGE_MAX_FILE_BYTES` | `20971520`（20 MiB） | 知识文件上限 |
+| `WORKSPACE_FILE_MAX_BYTES` | `104857600`（100 MiB） | 工作文件上限 |
+| `KNOWLEDGE_PARSE_TIMEOUT_MS` | `60000`（60 秒） | PDF 解析超时 |
+| `WORKSPACE_COMMAND_TIMEOUT_MS` | `120000`（120 秒） | 沙箱文件命令超时 |
+| `POWERXI_PLUGIN_MAX_BYTES` | `33554432`（32 MiB） | 插件 ZIP 上限 |
+| `POWERXI_PLUGIN_MAX_EXPANDED_BYTES` | `134217728`（128 MiB） | 插件解压总量上限 |
+| `POWERXI_PLUGIN_MAX_ENTRIES` | `2048` | 插件条目上限，含目录 |
+| `POWERXI_EXECUTION_CONCURRENCY` | `8` | 实际执行并发上限 |
+| `POWERXI_EXECUTION_TIMEOUT_MS` | `600000`（10 分钟） | 执行时限 |
+| `POWERXI_OCR_CONCURRENCY` | `16` | 每个 Agent 进程中应用和插件共用的 OCR 并发 |
+| `POWERXI_OCR_MEMBER_CONCURRENCY` | `2` | 同一组织与成员的 OCR 并发 |
+| `POWERXI_DICTATION_CONCURRENCY` | `200` | 每个 Agent 进程的实时听写并发 |
+| `POWERXI_DICTATION_MEMBER_CONCURRENCY` | `2` | 同一组织、成员与登录身份的实时听写并发 |
+
+OCR 与实时听写分别限流，与智能体执行使用独立容量池。四个参数都要求正的安全整数，移除参数可恢复默认值，重启应用服务后生效。成员切换插件仍共用原额度。知识入库的 OCR 由 Worker 处理。
+
+插件包的三个限制均为正整数。后台提示与后端使用同一部署配置，网关同步支持上传上限；外部反向代理还需允许对应请求体大小。
+
+文件执行在 macOS 使用 Seatbelt，在 Linux 使用 Bubblewrap；缺少后端时拒绝执行。平台不自动识别模型上下文窗口，宿主的 CPU、内存上限也需单独配置。
+
+## MCP 示例与高级参数
+
+以下值是示例，替换为实际服务地址与凭据：
+
+```dotenv
+MCP_STDIO_SERVERS='{"docs":{"name":"文档检索","command":"/usr/bin/node","args":["/opt/mcp/server.js"],"env":{}}}'
+MCP_OAUTH_CLIENTS='{"https://mcp.example.com/mcp":{"clientId":"powerxi","clientSecret":"replace-me","issuer":"https://auth.example.com","redirectUrl":"https://platform.example.com/auth/callback","scope":"openid tools.read"}}'
+```
+
+### 记忆与观测
+
+以下列出设置含义与默认值，修改时使用本实例 `runtime.env` 中对应执行服务的原始配置项。执行服务的上下文限额默认是 256000 Token，应匹配目标模型的实际窗口。
+
+| 设置 | 默认值或设置 | 作用 |
+| --- | --- | --- |
+| 普通聊天摘要 | `true` | 控制普通聊天摘要 |
+| 流重放缓存保留时长 | `604800000`（7 天） | 仅控制流重放缓存，不代表任务或业务数据保留期 |
+| 观测库内存限制 | `2GB` | 观测库内存限制 |
+| 观测库线程数 | `1` | 观测库线程数 |
+| 观测数据每日清理 | `true` | 是否启用每日清理 |
+| 每日清理时间 | `03:00` | 每日清理时间 |
+| 清理时区 | `Asia/Shanghai` | 清理使用的时区 |
+
+自定义工作和观测路径仍须位于 `POWERXI_DATA_ROOT` 内。
+
+## 部署隔离核对
+
+在匹配版本的 PowerXI 目录执行：
+
+```sh
+bun run isolation compare --file /secure/a/runtime.env --peer /secure/b/runtime.env
+```
+
+替换两套配置路径并检查具体结果。连接超时不能当作隔离拒绝成功。

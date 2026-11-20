@@ -1,0 +1,133 @@
+---
+title: "API 与 SDK"
+description: "配置客户端、验证身份，并正确处理错误、流式响应与取消。"
+icon: Braces
+---
+
+本页面向[接入应用开发者](/docs/developers/quickstart)：在自己的应用工程中通过 `@powerxi/sdk` 使用公开 HTTP 接口。代码插件动作使用的 `@powerxi/plugin-sdk` 见[插件开发路径](/docs/developers/plugin-recipes)。每套 PowerXI 部署接入一个业务应用。应用 SDK 固定使用 `workspace`，会话和资源权限由平台按站点与成员校验。
+
+PowerXI API/Web 应用提供身份适配页面；管理界面由独立安装的 Studio 提供，见[安装 Studio](/docs/operations/studio)，具体路由见[默认 Web 适配与路由](/docs/operations/configuration#默认-web-适配与路由)；身份与授权契约见[身份与会话](/docs/guide/login)。请求参数、返回类型和分页选项以当前安装包的类型声明为准。
+
+本页按首次调用的顺序说明接入方法。方法与路径查询见[API 接口索引](/docs/developers/api-reference)；代码插件的资源和任务契约见[插件 SDK 与运行协议](/docs/developers/smart-applications)。
+
+
+需要连贯的页面与代码时，从[完整应用示例](/docs/developers/application-example)开始；插件容器和人工交互分别见[承载插件](/docs/developers/application-plugins)与[审批及 SOP](/docs/developers/application-interactions)。
+
+## 调用方式
+
+### 浏览器
+
+使用同源 HttpOnly Cookie，登录后调用：
+
+```ts
+import { createPlatformClient } from '@powerxi/sdk';
+
+const platform = createPlatformClient();
+const me = await platform.me();
+const response = await platform.getAgent().stream('你好', {
+  memory: { thread: crypto.randomUUID() },
+});
+// response.body 是 UI message SSE，交给对应的流式消费器。
+```
+
+创建客户端时直接调用 `createPlatformClient()`。自建登录调用 `auth.login()`，按返回的 `redirectTo` 完成改密、企业选择或资料补全。本地成员和后台账号的密码长度均为 6～256 个字符。
+
+### 服务端
+
+每个请求单独创建客户端，传入平台 origin 和当前请求 Cookie：
+
+```ts
+import { createServerPlatformClient } from '@powerxi/sdk';
+
+const platform = createServerPlatformClient({
+  baseUrl: platformOrigin,
+  cookieHeader: request.headers.get('cookie'),
+});
+const me = await platform.me();
+```
+
+SDK 只转发当前请求的 `workspace` 会话 Cookie，拒绝重复会话 Cookie 和带用户名密码的 API 地址。`me()` 的 401 表示未登录，其他错误应独立处理；Node/Bun 客户端自行管理 Cookie，SDK 不自动完成跨域登录。
+
+## 验证首次调用
+
+先调用 `compatibility()`，确认 `runtimeFeatures` 包含 `runtime-objects-v1`。对象、知识与 OCR 的接入方式见[运行对象与配套服务](/docs/developers/runtime-objects)，字段提取见[结构化输出](/docs/developers/structured-output)。
+
+准备好应用用户会话和站点的默认对话模型后，在已登录的浏览器应用中执行：
+
+```ts
+const me = await platform.me();
+const threadId = crypto.randomUUID();
+const response = await platform.getAgent().generate('请回复“连接成功”。', {
+  memory: { thread: threadId },
+});
+console.log(me, response.text, response.runId);
+```
+
+这段代码等待原执行完成后读取结果。检查当前身份正确，且 response.text 含预期输出。暂停、断流或结果未确认时，从异常读取 `threadId` 和已取得的 `runId`，查询原运行。没有 `runId` 时按原线程查询。`me()` 通过不表示模型或工具已经可用。
+
+正式页面应解析 `response.body`，分别处理输出、完成与错误事件，可直接复用[应用示例](/docs/developers/application-example)的 `src/lib/powerxi/chat/sse.ts`。401 检查登录，403 检查授权，模型失败检查[模型配置](/docs/admin/models)。
+
+## 错误、流式响应和取消
+
+HTTP 错误格式：
+
+```json
+{ "error": "请求参数无效。", "code": "INVALID_INPUT" }
+```
+
+| 情况 | SDK 行为 |
+| --- | --- |
+| HTTP 失败 | 抛出含 `status`、`code`、`message` 的 `PlatformError`；Agent/Workflow 执行错误可附带 `threadId`、`runId` |
+| 预期 JSON 格式无效 | 报告 `INVALID_RESPONSE` |
+| 网络错误或取消 | 保留底层异常 |
+| `platform.fetch()` | 返回原始 Response，调用方处理 HTTP 状态 |
+
+响应头包含 `X-PowerXI-API-Version: v2`，`OPTIONS` 列出允许的方法。业务错误码如 `RUN_CONFLICT`、`INVALID_PASSWORD` 保持原义；常见通用码为 `AUTH_REQUIRED`、`FORBIDDEN`、`INVALID_INPUT`、`NOT_FOUND`、`CONFLICT`。
+
+### 普通请求的超时
+
+应用与管理 SDK 的普通 JSON 请求默认等待 45 秒，涵盖响应头与完整响应体。创建客户端时可设置默认 `timeoutMs`，单次调用可以覆盖。设为 `0` 时关闭该期限，调用方仍可通过 `signal` 取消等待。
+
+```ts
+const platform = createPlatformClient();
+const conversations = await platform.conversations.list({ timeoutMs: 10_000 });
+```
+
+SDK 期限到达时抛出 `PlatformError`，其 `code` 为 `REQUEST_TIMEOUT`、`status` 为 `0`。平台等待内部服务超时可能返回 HTTP 504 和 `AGENT_REQUEST_TIMEOUT`。提交、审批或启动执行超时后，用原请求、线程或运行标识查状态，再决定下一步。调用方取消会保留原始 `signal.reason`。原始 `fetch`、聊天、Agent / Workflow、运行观察和音频流由调用方控制生命周期。
+
+成员认证参数校验失败返回 `400 INVALID_INPUT`。未知服务端故障返回 `500 INTERNAL_ERROR`，界面应保留输入并提示稍后操作。
+
+### 流式响应如何处理
+
+聊天使用 **SSE（服务端事件流）**，实时语音使用 **NDJSON（每行一个 JSON 对象）**。HTTP 请求成功后仍要持续消费流，并按对应协议处理完成事件和流内错误；收到响应头不代表任务已经完成。
+
+### 断开、取消与恢复如何区分
+
+| 需要做什么 | 使用什么 | 对后台执行的影响 |
+| --- | --- | --- |
+| 停止本次 HTTP 传输 | `AbortSignal` 或停止读流 | 不取消后台任务 |
+| 请求停止后台执行 | `runs.cancel()` 或 `chat.cancel()` | 请求取消，继续核对实际状态 |
+| 重新查看已有运行 | `runs.observe()` | 只观察，不重新执行 |
+| 显式恢复可恢复运行 | `runs.recover()` | 按[恢复条件](/docs/guide/conversations)校验并恢复 |
+
+SDK 不自动重试写入或恢复任务。
+
+## 协议与依赖
+
+接入应用使用 `@powerxi/sdk`，公开 HTTP 接口位于 `/platform/v2`。CLI 工程已提供配套的 SDK 与 contracts（协议类型及 Schema），直接使用工程内版本。插件使用单独的 `@powerxi/plugin-sdk`。
+
+需要查询精确版本与类型时，查看所用发行包清单和项目中的 `vendor/`。不要仅按某篇教程中的版本号单独升级依赖。
+
+当前配套版本为平台 `0.5.0-rc.4`、应用 SDK 与 contracts `0.15.0`、插件 SDK `0.11.0`、管理 SDK `0.3.0`、CLI `0.12.1`。HTTP API 和插件 API 主版本均为 2，平台接受 `>=0.15.0 <0.16.0` 的应用 SDK。
+
+## SDK 更新
+
+完整发布包已包含 应用 SDK、管理 SDK、插件 SDK、contracts 与 CLI，SDK 的 `dist/docs/` 随附 API 说明和摘要。项目内组件通过 `powerxi update` 使用完整发布包成套更新，操作及恢复见[组件更新](/docs/operations/upgrades#更新-sdk-与-cli)，发布包制作见[构建发布](/docs/developers/build-release#本地测试包与正式发布)。平台切换与组件更新分别进行，存量数据转换见[备份与迁移](/docs/operations/data-maintenance#备份与迁移)。
+
+## 继续接入
+
+| 目标 | 阅读 |
+| --- | --- |
+| 查找身份、聊天、文件、音频、应用与调度方法 | [API 接口索引](/docs/developers/api-reference) |
+| 为代码插件接入技能、知识库、SOP、任务和 OCR | [插件 SDK 与运行协议](/docs/developers/smart-applications) |
+| 理解审批、取消、恢复与 SOP 续办 | [任务、审批与恢复](/docs/guide/conversations) |

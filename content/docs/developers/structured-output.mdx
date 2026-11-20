@@ -1,0 +1,59 @@
+---
+title: "获取结构化输出"
+description: "为应用与插件定义输出 Schema，读取经过校验的 object，并正确处理暂停和未确认状态。"
+icon: Braces
+---
+
+需要稳定字段时，给执行请求传入 `structuredOutput.schema`，从返回的 `object` 读取结果。不要从回答文本中截取 JSON，也不要为了解析已生成的回答另发一次模型请求。
+
+## 接入应用
+
+确认 `compatibility().runtimeFeatures` 包含 `structured-output-v1`，并在工程中安装 Zod 4：
+
+```ts
+import { z } from 'zod';
+
+const summarySchema = z.object({
+  summary: z.string(), facts: z.array(z.string()),
+});
+const result = await platform.getAgent().generate('提取输入材料的摘要与事实。', {
+  memory: { thread: crypto.randomUUID() },
+  structuredOutput: { schema: summarySchema },
+});
+const summary: string = result.object.summary;
+```
+
+`schema` 也接受 JSON Schema。Zod 在调用方转换为 JSON Schema，跨网络只发送 JSON。不能表达为 JSON Schema 的转换会在提交前失败。
+
+## 代码插件
+
+清单在任务和资源绑定声明上加入对象与结构化输出功能：
+
+```json
+{
+  "requires": {
+    "pluginApiMajor": 2,
+    "powerxiApiMajor": 2,
+    "features": [
+      "resource-bindings-v1", "tasks-v1",
+      "runtime-objects-v1", "structured-output-v1"
+    ]
+  },
+  "capabilities": ["tasks:run"]
+}
+```
+
+具体代码见[插件模板](/examples/powerxi-plugin-starter.zip)的 `src/server/capabilities/structured.ts`。该文件使用 `getAgent().generate(prompt, { requestId, structuredOutput })` 并返回 `result.object`；将其注册为业务动作时，应为返回值定义相符的动作 Schema。
+
+短任务超过等待时间或需要交互时会抛出 `PluginExecutionPending`，其中保留 `taskId` 和 `status`。失败或取消使用 `PluginExecutionFailed`。页面应展示原任务入口，不能换 requestId 重发。
+
+较长任务使用 `getAgent().startAsync({ requestId, prompt, structuredOutput })`，完成后以原 taskId 调用 `getAgent().getOutput(taskId)`。父容器对应方法是 `platform.plugins.tasks.output(appId, taskId)`，返回 `{ runId, object }`。
+
+## 输入与结果边界
+
+- Schema 最大 32 KiB、32 层，支持 draft-07 与 2020-12，只解析文档内部 JSON Pointer。结果最大 256 KiB。
+- 校验策略为 `strict`。字段不符时检查 `STRUCTURED_OUTPUT_INVALID`；Schema 无效或原结果不可读取分别检查 `STRUCTURED_OUTPUT_SCHEMA_INVALID`、`STRUCTURED_OUTPUT_UNAVAILABLE`。
+- 同一插件 requestId 绑定相同参数和 Schema，修改参数后重用标识会冲突。
+- 结构化结果独立于统一任务 DTO。读取时重新核验原运行与权限，默认保留 7 天；应用需要长期留存时自行保存。
+
+默认示例页面展示文本，不会自动变成字段表单。将结构化函数接入自己的动作和页面后，验证合法结果、字段不符、暂停和任务未结束四种情况。运行对象与独立知识、OCR 见[对象与服务接入](/docs/developers/runtime-objects)。

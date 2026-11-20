@@ -1,0 +1,96 @@
+---
+title: "环境与网络配置"
+description: "配置统一入口、内网允许源、代理与运行限制。"
+icon: SlidersHorizontal
+---
+
+先确认你修改的是哪一套实例的配置。`runtime.env` 保存该实例的入口、内部服务地址、网络和运行参数。
+
+| 部署方式 | 配置文件 |
+| --- | --- |
+| CLI 创建的接入项目 | 项目内 `.powerxi/environment/bundle/runtime.env` |
+| PowerXI 源码 development 环境 | 源码内 `.local/environments/development/bundle/runtime.env` |
+| 手工部署运行包 | 通过 `--file` 或 `POWERXI_ENV_FILE` 显式选择的包外配置 |
+
+修改运行配置后重启平台。不要将真实配置、凭据或本机状态提交到仓库。
+
+## 默认 Web 适配与路由
+
+随包 Next.js 适配通过网关提供以下页面和接口。使用实例配置的公开地址访问。
+
+| 默认路径 | PowerXI 中的承载方 | 用途 |
+| --- | --- | --- |
+| `/login` | API/Web 应用 | 应用用户登录 |
+| `/auth/setup`、`/auth/select-membership`、`/auth/profile` | API/Web 应用 | 首次改密、成员关系选择与资料补全 |
+| `/auth/start`、`/auth/callback` | API/Web 适配路由 | 企业身份源等认证流程的开始与回调 |
+| `/admin/login`、`/admin/*` | 独立安装并启用的 Studio | 独立管理员认证与平台管理 |
+| `/platform/v2/*` | API/Web 应用 | 当前公开 HTTP 接口 |
+| `/oidc/*` | 身份服务 | 由网关转发到随包身份服务 |
+
+接入应用通过配置的上游承载业务页面；未配置上游时，网关根路径进入管理控制台。
+
+自建认证交互时，按公开认证接口返回的状态和 `redirectTo` 完成流程。身份与会话语义见[身份与会话](/docs/guide/login)。
+
+## 统一访问入口
+
+**公开入口**是浏览器访问 PowerXI 的地址，由 `PLATFORM_ORIGIN`、`GATEWAY_HOST` 与 `GATEWAY_PORT` 等参数决定；反向代理需要保留公开 Host。应用用户和管理员都从网关地址访问。
+
+**内部地址和端口**用于平台服务之间通信。它们不作为用户登录或调用的浏览器入口。
+
+在该默认部署中，可用 `PRODUCT_WEB_URL`、`PRODUCT_HOME_PATH` 和 `PRODUCT_NAME` 连接接入应用前端。默认 SSO 回调是公开入口下的 `/auth/callback`，issuer 为该入口下的 `/oidc`；这些地址需要与所选运行配置一致。
+
+## 允许内网 MCP 与模型
+
+在本实例 runtime.env 中，保留已有项并添加精确源地址：
+
+```dotenv
+CONNECTOR_ALLOWED_ORIGINS=https://mcp.internal:7700,http://127.0.0.1:11434
+```
+
+只填写协议、主机与端口，不包含路径或通配符。修改后停止并重新启动平台。HTTPS 域名解析到内网时也可能需要允许源配置。
+
+## 配置 HTTP(S) 代理
+
+超级管理员可在「管理 → 运行管理 → 网络配置」选择「使用代理」，填写服务进程能够访问的地址，按需在高级设置中添加直连排除地址，保存后重启生效。
+
+该设置影响当前部署的全部站点，不随站点切换。页面显示「待重启生效」时，已保存配置与当前运行入口仍有差异。
+
+后台同时为 HTTP / HTTPS 保存一个入口；高级设置用于直连排除。选择“直接连接”会清除代理入口。地址留空时沿用当前入口，填写新地址则整体替换；读取时优先 HTTP，再读取 HTTPS。
+
+保存会写入当前部署 `runtime.env`、配置 Node.js 代理开关并记录脱敏审计。文件须允许控制台写入；只读挂载或符号链接配置会拒绝后台修改。
+
+| 页面信息 | 表示什么 |
+| --- | --- |
+| 配置表单 | 已保存、下次启动要使用的设置 |
+| 运行摘要 | 当前服务进程采用的代理入口 |
+| 待重启生效 | 已保存配置与当前运行设置不同，需要重启 |
+
+代理入口已配置，还需测试实际网络连接。入口状态不能证明代理可用或请求已使用远端节点。认证信息会脱敏，页面不显示路径、查询参数或 fragment。
+
+也可以直接维护 runtime.env，示例：
+
+```dotenv
+HTTP_PROXY=http://127.0.0.1:7897
+HTTPS_PROXY=http://127.0.0.1:7897
+NO_PROXY=localhost,127.0.0.1,::1
+NODE_USE_ENV_PROXY=1
+```
+
+上述地址仅是本机示例。容器和远程服务器应填写其进程可访问的实际代理地址，直连列表应覆盖内部服务、存储及本地模型。
+
+浏览器、macOS 系统代理和 shell 代理不会自动应用到平台服务。启动加载器会先清除终端继承的代理，再应用所选 runtime.env。TUN 或 VPN 等系统层网络接管由宿主管理。启动预检和运行探测也使用所选实例的代理配置；源码依赖下载可使用构建终端显式设置的代理。
+
+## 常用运行参数
+
+| 参数 | 默认值 | 用途 |
+| --- | --- | --- |
+| `POWERXI_EXECUTION_CONCURRENCY` | 8 | 执行并发上限 |
+| `POWERXI_EXECUTION_TIMEOUT_MS` | 600000 | 执行时限，毫秒 |
+| `KNOWLEDGE_MAX_FILE_BYTES` | 20971520 | 知识文件上限，20 MiB |
+| `WORKSPACE_FILE_MAX_BYTES` | 104857600 | 工作文件上限，100 MiB |
+| `KNOWLEDGE_PARSE_TIMEOUT_MS` | 60000 | PDF 解析超时 |
+| `WORKSPACE_COMMAND_TIMEOUT_MS` | 120000 | 文件命令超时 |
+
+并发名额以实际运行占用为准；暂停交互会释放名额，尚未退出的执行仍占用名额。调整限制前应核对主机资源与目标模型支持范围。
+
+内部端口、插件包限制、MCP OAuth、stdio 与观测保留设置见[运行参数参考](/docs/operations/configuration-reference)。

@@ -1,0 +1,61 @@
+---
+title: "接入记忆与用户偏好"
+description: "在接入应用中保存用户的工作习惯与界面选项，处理清除、隔离和写入冲突。"
+icon: UserRoundCog
+---
+
+本教程面向使用 `@powerxi/sdk` 的**接入应用**。记忆用于表达用户希望智能执行了解的长期信息；偏好用于保存当前产品的界面或功能选项。
+
+| 要保存什么 | 使用什么 | 示例 |
+| --- | --- | --- |
+| 回答方式、稳定的工作背景 | `memory` | “先给结论”“负责项目交付” |
+| 当前产品的界面设置 | `preferences` | 紧凑布局、默认筛选项 |
+| 某个插件的个人设置 | 插件个人设置 | `settingsSchema` 与 `call.config.personal`；见[插件入门](/docs/developers/plugins) |
+
+## 1. 准备工程
+
+完成应用接入并登录测试成员后，即可读取该成员的工作记忆和偏好。见[应用接入](/docs/developers/api-sdk)。
+
+[下载应用示例源码](/examples/powerxi-application-example.zip)，将 `src/lib/powerxi/capabilities/types.ts`、`src/lib/powerxi/capabilities/personalization.ts` 放入自己的应用工程。这些模块已包含在应用示例的 `src/lib/powerxi/capabilities/`，按需绑定到自己的页面按钮。
+
+## 2. 读取和保存记忆
+
+```ts
+import { createPlatformClient } from '@powerxi/sdk';
+import { readMemory, saveMemory } from '@/lib/powerxi/capabilities/personalization';
+
+const platform = createPlatformClient();
+const memory = await readMemory(platform);
+// 在用户点击“保存记忆”后调用：
+await saveMemory(platform, ['先给结论，再解释依据'], ['负责项目交付']);
+```
+
+模块保存的结构是 `{ version: 1, responsePreferences, stableWorkContext }`。两个数组各最多 5 项，所有条目的文字合计最多 2,000 字符。保存会替换完整内容，先读取并保留用户仍需要的信息。
+
+提供独立的“清除记忆”操作，用户确认后调用模块的 `clearMemory(platform)`。不要把模型推断的身份、敏感信息或界面开关自动写入记忆。
+
+## 3. 保存产品偏好
+
+```ts
+import { readPreferences, savePreferences } from '@/lib/powerxi/capabilities/personalization';
+
+const { preference } = await readPreferences(platform);
+// 将 preference.value 显示在设置表单；点击保存后使用当前 revision：
+const saved = await savePreferences(platform, preference.revision, true, preference.value);
+// 下次保存使用 saved.preference.revision。
+```
+
+模块使用 `capability-demo` 命名空间，保存 `{ compact: true }`。实际产品换成自己的稳定名称，并保留读到的其他选项。命名空间需以小写字母开头，只含小写字母、数字、点或连字符，最长 120 字符。
+
+偏好值是 JSON 对象，UTF-8 编码最多 16 KiB。新记录的 revision 为 0；并发修改返回 409。收到冲突后重新读取，让用户核对后再保存，不自动覆盖另一页面的修改。
+
+## 4. 验证与文件对照
+
+| 文件 | 负责什么 |
+| --- | --- |
+| `src/lib/powerxi/capabilities/personalization.ts` | 读、存、清除记忆；按 revision 读写偏好 |
+| `src/lib/powerxi/capabilities/types.ts` | 使用当前应用 SDK 的客户端类型 |
+
+保存后刷新页面，确认内容可读回；在第二个页面制造 revision 冲突，确认原设置未被覆盖；更换应用用户，确认不会读到另一用户的偏好。偏好按站点成员和命名空间隔离，界面不传入可伪造的用户 ID。
+
+插件后端可声明 `runtime-services-v1`，通过 `getMemory()` 和 `preferences` 使用获授权服务，见[插件记忆、偏好与工具](/docs/developers/plugin-services)。插件个人选项仍使用个人设置，不与偏好混用。

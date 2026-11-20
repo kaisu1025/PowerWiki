@@ -1,0 +1,85 @@
+---
+title: "独立部署"
+description: "为完整运行包准备独立资源、安装版本并验证服务就绪。"
+icon: Server
+---
+
+本页适用于手工部署 PowerXI 完整运行包。CLI 创建的项目已自动准备独立资源，可从[创建接入项目](/docs/developers/quickstart)开始；源码开发环境见[构建与发布](/docs/developers/build-release)。
+
+## 开始前
+
+- 取得匹配目标平台的可信完整包与 SHA-256，准备数据库、对象存储及包外环境目录。
+- 确认每套部署使用独立的数据库、运行角色、桶、密钥与数据目录。
+- 以下在解压后的运行包根目录执行，示例路径、版本和校验值应替换为实际值；运行包包含平台依赖，无需重新编译平台。
+
+## 独立部署与配置
+
+先区分下面两类目录，后续命令会分别使用它们：
+
+| 目录 | 本页变量 | 保存什么 |
+| --- | --- | --- |
+| 包外环境目录 | `POWERXI_ENV_ROOT` | 配置、资源规划和离线维护凭据；其 `bundle/runtime.env` 供运行使用 |
+| 程序部署目录 | `POWERXI_DEPLOYMENT` | 已安装程序版本、当前版本指针及部署管理日志 |
+
+两类目录都应放在解压后的运行包之外。下文路径为示例，可自行选择；同一终端中按顺序执行。源码仓库也提供同名资源脚本。
+
+### 1. 规划资源
+
+```sh
+POWERXI_ENV_ROOT="$HOME/powerxi-environments/product-a"
+umask 077
+mkdir -p "$POWERXI_ENV_ROOT"
+cp .env.example "$POWERXI_ENV_ROOT/source.env"
+# 编辑 source.env 的地址、新库名、桶和数据目录；bundle 必须尚不存在
+bun run isolation plan --file "$POWERXI_ENV_ROOT/source.env" --out "$POWERXI_ENV_ROOT/bundle"
+```
+
+plan 不连接资源，生成部署 ID、密钥、初始管理凭据和数据库角色。`bundle/runtime.env` 供运行使用，`database-owner.env` / `database-plan.json` 仅供离线维护；文件/目录权限为 0600/0700，不提交 Git。
+
+### 2. 创建数据库并准备存储
+
+准备权限为 0600 的 `operator.env`，填写 `PROVISION_DATABASE_URL`、`PROVISION_S3_ACCESS_KEY_ID`、`PROVISION_S3_SECRET_ACCESS_KEY`。存储端先安装 `storage-identities.json` 和桶策略（含归属标记拒写）；云存储使用服务商凭据并回填运行配置。随后：
+
+```sh
+POWERXI_BUNDLE="$POWERXI_ENV_ROOT/bundle"
+POWERXI_OPERATOR="$POWERXI_ENV_ROOT/operator.env"
+bun run isolation provision-db --bundle "$POWERXI_BUNDLE" --operator-file "$POWERXI_OPERATOR"
+bun run isolation migrate-db --bundle "$POWERXI_BUNDLE"
+bun run isolation provision-storage --bundle "$POWERXI_BUNDLE" --operator-file "$POWERXI_OPERATOR"
+bun run deployment:check --file "$POWERXI_BUNDLE/runtime.env"
+```
+
+**每套部署独立数据库、运行角色、桶、密钥和数据目录，运行进程不持有 owner。** 同名库/角色拒绝创建，已有桶须匹配归属；migrate-db 只准备结构及权限。部署间用独立 OS 账号或容器隔离。
+
+运行时显式选择 `--file` 或 `POWERXI_ENV_FILE`。未指定时会尝试默认源码 development 配置；手工部署不要依赖这个默认值。规划字段见 `.env.example`。发布包的 `WORKSPACE_RUNTIME_PATH` 指向包外 Python bin，需预装 `workspace-requirements.txt`。
+
+## 安装与后台启停
+
+### 3. 安装并激活版本
+
+确认数据库和存储已启动。校验可信 SHA-256 并解出完整包后，用实际路径和版本执行；`POWERXI_BUNDLE` 沿用上一节创建的目录：
+
+```sh
+RELEASE_TOOL=/opt/powerxi/tools/powerxi/runtime/release.js
+POWERXI_DEPLOYMENT=/srv/powerxi/product-a
+bun --no-env-file "$RELEASE_TOOL" install --archive /opt/powerxi/packages/release.tar.gz --sha256 TRUSTED_SHA256 --deployment "$POWERXI_DEPLOYMENT"
+bun --no-env-file "$RELEASE_TOOL" activate --deployment "$POWERXI_DEPLOYMENT" --version PACKAGE_VERSION --file "$POWERXI_BUNDLE/runtime.env"
+```
+
+### 4. 检查与日常启停
+
+`activate` 后平台在后台运行。日常命令将操作替换为 `start`、`stop`、`status` 或 `health`：
+
+```sh
+bun --no-env-file "$RELEASE_TOOL" health --deployment "$POWERXI_DEPLOYMENT"
+```
+
+health 成功返回 ready:true、退出码 0。此处 stop 只停平台，前端、基础设施与开机自启由宿主管理；停止顺序与启动相反，数据保留。
+
+## 完成后检查
+
+1. `health` 返回 `ready: true`。需要管理界面时先[安装 Studio](/docs/operations/studio)，再通过公开网关打开 `/admin/login`；无界面模式的 API 就绪不表示 Studio 已安装。
+2. 按[管理配置](/docs/admin)准备站点、应用用户、默认模型及所需资源。
+3. 使用应用用户[运行一次任务](/docs/developers/api-sdk)，核对身份、授权、流式结果和外部连接。
+
+后续启停和日志见[启停与运行检查](/docs/operations/runtime)；参数查询见[运行参数参考](/docs/operations/configuration-reference)；变更前准备[备份与迁移](/docs/operations/data-maintenance#备份与迁移)。

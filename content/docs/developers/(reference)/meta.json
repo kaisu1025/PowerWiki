@@ -1,0 +1,11 @@
+{
+  "title": "开发参考",
+  "pages": [
+    "../plugin-reference",
+    "../smart-applications",
+    "../plugin-data",
+    "../plugin-maintenance",
+    "../admin-sdk"
+  ],
+  "defaultOpen": false
+}

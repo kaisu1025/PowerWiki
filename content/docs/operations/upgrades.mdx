@@ -1,0 +1,66 @@
+---
+title: "升级与回滚"
+description: "分别更新平台与公开组件，保留产品代码并核对数据兼容。"
+icon: RefreshCw
+---
+
+以下命令在 **CLI 创建的业务项目根目录**执行。先准备匹配本机目标的可信完整发布包与 SHA-256，并阅读相应版本的迁移要求。
+
+## 分清更新对象
+
+| 更新对象 | 使用方式 | 会改变什么 |
+| --- | --- | --- |
+| 平台程序 | `powerxi upgrade` / `rollback` | 切换平台运行版本，不回退数据 |
+| CLI 与项目 SDK 配套组件 | `powerxi update` 成套更新 | 更新应用工程的配套组件 |
+| 产品源码 | Git 合并或产品自己的迁移步骤 | 更新自己的页面与业务代码 |
+| 数据与外部写入 | [备份、迁移与凭据](/docs/operations/data-maintenance) | 另行安排数据恢复、前向修复或补偿 |
+
+新模板用于创建新项目，不会自动合并到已有产品源码。
+
+每套部署接入一个业务应用。若从包含多产品业务数据的库切换到当前架构，使用独立空数据库与存储创建目标实例。业务会话、文件、记忆和运行数据保留在原实例的备份中。遇到迁移摘要或产品策略不兼容时，按[备份与迁移](/docs/operations/data-maintenance#备份与迁移)处理。
+
+## 升级平台
+
+```sh
+# 离线预检，不切换运行版本
+bun run powerxi upgrade --archive /path/to/new-release.tar.gz --sha256 TRUSTED_SHA256 --check
+```
+
+正式切换前退出项目并执行 `bun run stop`，完成所需停写备份与迁移准备，再运行：
+
+```sh
+bun run powerxi upgrade --archive /path/to/new-release.tar.gz --sha256 TRUSTED_SHA256
+```
+
+正式升级会自动拉起本项目基础设施。完成后核对版本、登录、权限、模型、知识、文件和实际业务流程。
+
+## 回滚平台
+
+```sh
+bun run powerxi rollback
+```
+
+<Callout type="warn" title="程序回滚不会恢复数据">
+升级使用迁移摘要 `exact` 策略：要求实际迁移摘要与目标程序一致，不自动迁移结构。回滚程序不会撤销数据库写入、桶、配置、密钥或外部系统动作；发生真实写入后，应先停写并制定前向修复或补偿方案。
+</Callout>
+
+## 更新 SDK 与 CLI
+
+退出项目进程，在项目根目录执行：
+
+```sh
+bun run powerxi update --archive /path/to/new-release.tar.gz --sha256 TRUSTED_SHA256 --check
+bun run powerxi update --archive /path/to/new-release.tar.gz --sha256 TRUSTED_SHA256
+```
+
+使用匹配本机目标的可信包。工具成套替换 `vendor/{contracts,sdk,cli}`，安装依赖、检查、构建并同步 `powerxi.json.platform`；失败恢复组件、锁文件、配置与构建。产品脚本的外部写入需自行处理。
+
+### 中断后恢复
+
+保留备份，确认原操作已结束，再处理残留锁并执行 `bun run powerxi update --recover`。项目 CLI 不可用时，改用可信包的 CLI 在同一项目目录恢复。
+
+## 手工部署的版本切换
+
+手工独立部署先[安装并激活新版本](/docs/operations/deployment#安装与后台启停)。回滚使用 `bun --no-env-file "$RELEASE_TOOL" rollback --deployment "$POWERXI_DEPLOYMENT"`；路径变量与该部署的安装步骤保持一致。CLI 使用 `--deployment` 升级或回滚时，另传实际 `--sdk-version`。
+
+版本切换启动失败时，工具会保留切换前的版本，并恢复切换前已运行的平台。涉及结构变化时先完成[备份与迁移演练](/docs/operations/data-maintenance#备份与迁移)，程序回滚不会恢复数据。

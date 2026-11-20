@@ -1,0 +1,20 @@
+---
+title: "框架源码与发布"
+description: "面向 PowerXI 框架维护者，从理解架构到修改源码、执行检查和制作发行包。"
+icon: FolderCode
+---
+
+本组面向**修改和维护 PowerXI 本身**的开发者。工作在 PowerXI 源码仓库中进行，交付物是框架代码变更、完整发行包及配套 SDK、CLI 和模板。
+
+开发自己的接入应用或代码插件，从[开发接入](/docs/developers)开始；安装已构建的运行包、管理环境与升级实例，阅读[部署运维](/docs/operations)。
+
+## 按工作目标阅读
+
+| 你要做什么 | 阅读 | 完成标志 |
+| --- | --- | --- |
+| 理解模块边界与调用关系 | [平台架构](/docs/developers/architecture) | 明确内核、Web 适配、执行服务和公开组件各自的职责 |
+| 在源码环境开发和验证 | [源码开发与检查](/docs/developers/build-release#源码开发与检查) | 源码环境可运行，完成变更所需检查与构建 |
+| 制作测试包或正式发行包 | [本地测试包与正式发布](/docs/developers/build-release#本地测试包与正式发布) | 得到匹配目标平台、版本与组件范围的构建产物 |
+| 校验并交付发行包 | [产物、校验与交付](/docs/developers/build-release#产物校验与交付) | 归档、校验文件和说明完整，接收方可验证与使用 |
+
+插件 ZIP 的上传与发布属于[插件发布与维护](/docs/developers/plugin-maintenance)；这里的发行包用于交付 PowerXI 框架及其配套组件。

@@ -1,0 +1,142 @@
+---
+title: "通过 CLI 创建接入应用"
+description: "从可信发布包和产品模板创建、启动并登录独立项目。"
+icon: Rocket
+---
+
+本教程创建一个由你继续编写页面、路由和业务逻辑的完整应用工程。下面使用 PowerXI 发行包、CLI 模板和默认 Web 运行环境创建它。空白模板只提供应用骨架与 SDK 配套，不包含业务数据或完整工作台。
+
+准备环境后，可以用发布页的安装器创建并启动项目，也可以下载归档手动创建。每个项目独立初始化数据库、存储和密钥；已有应用接入见[API 与 SDK](/docs/developers/api-sdk)。
+
+## 1. 准备环境和发布包
+
+安装 **Node.js 26、Bun 1.3.14、Python 3.9+（含 venv）、Docker Compose**，确认 Docker 可用。首次安装需要联网。
+
+| 系统 | 选择的包 | 运行环境 |
+| --- | --- | --- |
+| Apple 芯片 Mac | `darwin-arm64` | Docker Desktop |
+| Debian 12 / Ubuntu 24.04，Intel/AMD 64 位 | `linux-x64` | Docker Engine + Compose |
+| Windows，Intel/AMD 64 位 | `linux-x64` | WSL2 Ubuntu + Docker Desktop WSL Integration |
+
+Windows 在管理员 PowerShell 执行 `wsl --install -d Ubuntu-24.04`，之后在 Ubuntu 终端操作，项目放在 `~/` 下。参考 [WSL 安装](https://learn.microsoft.com/en-us/windows/wsl/install)和 [Docker 集成](https://docs.docker.com/desktop/features/wsl/)。
+
+Linux / WSL2 补齐依赖，并允许 Bubblewrap 使用用户命名空间；当前不支持 Linux ARM64、Alpine 或原生 Windows：
+
+```sh
+sudo apt-get update
+sudo apt-get install -y python3 python3-venv ca-certificates procps tar libgomp1 bubblewrap
+```
+
+### 使用通用安装器
+
+在项目保存位置的父目录执行发布页提供的安装命令。将下方变量替换为该版本可信的 `install.sh` HTTPS 下载地址。
+
+```sh
+INSTALLER_URL='https://downloads.example.com/powerxi/install.sh'
+curl -fsSL "$INSTALLER_URL" | sh -s -- --from "$INSTALLER_URL" --studio --start
+```
+
+安装器按系统下载和校验归档、创建项目并初始化环境。默认包含 Studio 和项目开发 Skill；`--start` 会在验收后保持前台运行。创建成功后可直接查看[入口与登录](#3-启动和登录)。
+
+| 需要调整 | 安装参数 |
+| --- | --- |
+| 项目位置、网关端口或模板 | `--directory`、`--port 4500`、`--template id@version` |
+| 无交互创建 | `--non-interactive --name my-app` |
+| 仅安装平台 | `--no-studio`，替换命令中的 `--studio` |
+| 只下载或指定缓存目录 | `--download-only`、`--cache` |
+
+### 手动下载归档
+
+使用手动方式时继续完成下面的校验和第 2 步。
+
+将同版本、匹配系统的 `.tar.gz`、`.tar.gz.sha256`、`.tar.gz.json` 放在一个目录，只保留一组包：
+
+```sh
+mkdir -p ~/powerxi-package ~/projects
+cd ~/powerxi-package
+# macOS 校验；Linux / WSL2 使用 sha256sum -c *.sha256
+shasum -a 256 -c *.sha256
+# 显示 OK 后解包
+tar -xzf powerxi-*.tar.gz
+```
+
+归档及配套文件与解出的 `powerxi/` 保持同级，创建入口会读取原归档。
+
+## 2. 选择模板并创建
+
+### 选择产品模板
+
+发布包的平台部分是编译后的运行环境，内置空白模板，也可包含多个产品源码模板。执行：
+
+```sh
+sh powerxi/创建项目.sh
+```
+
+按提示选择模板，示例项目名填 `my-app`，保存位置填 `~/projects`，端口默认 `4200`（首次初始化需预留 `4200`～`4208` 共 9 个空闲端口，其中偏移 `+8` 用于插件宿主）。选择立即初始化，等待 `Project ready`；暂不初始化时，之后在项目目录执行 `bun run setup`。
+
+<details>
+<summary>使用单独导出的模板或直接调用 CLI</summary>
+
+单独导出的模板是包含 `template.json` 和 `files/` 的目录。直接调用时：调用 `powerxi/packages/cli/dist/main.js create`，用 `--archive` 和 `--sha256` 指定完整发布包及可信校验值、`--templates` 指定这些模板目录的父目录；同名多个版本用 `--template id@version` 选择。
+
+</details>
+
+## 3. 启动和登录
+
+在新项目目录执行并保持终端运行：
+
+```sh
+cd ~/projects/my-app
+bun run dev
+```
+
+以下地址仅针对本节的默认 CLI/Web 部署。登录页由 PowerXI 提供，根页面由所选模板提供；空白模板根页面是应用开发占位页。
+
+| 用途 | 默认入口或凭据位置 |
+| --- | --- |
+| 接入应用根页面 | [http://127.0.0.1:4200/](http://127.0.0.1:4200/) |
+| PowerXI 默认应用用户登录页 | [http://127.0.0.1:4200/login](http://127.0.0.1:4200/login) |
+| 管理后台（需安装 Studio） | [http://127.0.0.1:4200/admin/login](http://127.0.0.1:4200/admin/login) |
+| 初始管理员 | 默认 `admin`，初始凭据见 `.powerxi/initial-admin.txt` |
+
+通用安装器默认准备 Studio。手动只使用平台归档或选择 `--no-studio` 时，可按[Studio 安装](/docs/operations/studio)补装管理界面。
+
+管理员与应用用户独立。setup 不预置应用用户；需要本地用户时，保持项目运行，另开终端执行：
+
+```sh
+bun run powerxi member --username local.user --name "本地成员" --site default-site
+```
+
+临时凭据写入 `.powerxi/members/default-site.local.user.json`，首次登录需改密。重复开通不重置密码；验证新密码后删除临时凭据文件。入口使用网关地址 `127.0.0.1:4200`，不要使用业务前端内部端口。
+
+### 接入内网 MCP 或模型服务
+
+编辑本项目 `.powerxi/environment/bundle/runtime.env`，保留已有项并加入目标源地址：
+
+```dotenv
+CONNECTOR_ALLOWED_ORIGINS=https://mcp.internal:7700,http://127.0.0.1:11434
+```
+
+只填协议、主机和端口，不含路径或通配符。停止项目后重新启动平台才会生效；其他参数见[按需配置](/docs/operations/configuration-reference#参数速查)。
+
+## 4. 停止和再次启动
+
+在运行窗口按 Ctrl+C，再执行 `bun run stop`，停止本项目受管的前端、平台和基础设施，并保留数据。下次执行 `bun run dev`；已有生产构建可执行 `bun run start`，源码更新后先 `bun run build`。状态使用 `bun run status`。
+
+## 5. 开始修改自己的应用
+
+| 位置 | 用途 |
+| --- | --- |
+| `src/` | 应用源码：页面、路由与业务逻辑 |
+| `.agents/skills/powerxi-project-develop/` | 安装器附带的项目开发 Skill，可交给编程智能体阅读 |
+| `powerxi.json` | 应用入口及公开配套信息 |
+| `.powerxi/` | 本机环境、数据和密钥，不提交 Git |
+| `vendor/sdk/dist/docs/standalone-app-development.zh-CN.md` | 随项目提供的 SDK 接口说明 |
+
+模板提供产品源码，不复制账号和本机状态。接下来按[开发一个接入应用](/docs/developers/application-example)加入可运行的聊天页面；已有页面时，按 [API 与 SDK](/docs/developers/api-sdk)直接接入。
+
+### 默认网关的路由约定
+
+本 CLI/Web 部署为平台保留 `/admin`、`/login`、`/auth`、`/api`、`/platform`、`/oidc`。接入应用的自有接口使用 `/app-api/*`，避免与平台路径冲突。其他部署方式按各自网关配置接入。
+
+升级与组件恢复见[升级与回滚](/docs/operations/upgrades)，状态和残留锁见[启停与运行检查](/docs/operations/runtime)。真实模型、SSO、文件执行及升级仍需按目标环境验收。

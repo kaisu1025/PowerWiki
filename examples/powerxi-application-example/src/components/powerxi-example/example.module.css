@@ -1,0 +1,12 @@
+.example { max-width: 960px; margin: 48px auto; padding: 0 24px 64px; font: 16px/1.6 system-ui, sans-serif; color: #20242a; }
+.example :global(section) { margin: 24px 0; padding: 20px; border: 1px solid #dce0e5; border-radius: 8px; }
+.example :global(h1), .example :global(h2), .example :global(h3) { line-height: 1.3; }
+.example :global(button), .example :global(input), .example :global(textarea), .example :global(select) { font: inherit; padding: 8px 12px; margin: 4px; max-width: 100%; box-sizing: border-box; }
+.example :global(button) { cursor: pointer; }
+.example :global(button:disabled) { cursor: default; opacity: .5; }
+.example :global(label) { display: block; }
+.example :global(textarea) { display: block; width: 100%; min-height: 100px; }
+.example :global(pre) { white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f6f8; padding: 12px; }
+.example :global(iframe) { width: 100%; height: 620px; border: 1px solid #dce0e5; }
+.example :global(fieldset) { border: 1px solid #dce0e5; margin: 12px 0; }
+.example :global(dialog) { max-width: min(760px, 90vw); max-height: 85vh; overflow: auto; }

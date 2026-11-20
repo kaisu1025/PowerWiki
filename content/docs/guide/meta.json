@@ -1,0 +1,17 @@
+{
+  "title": "框架基础",
+  "icon": "Compass",
+  "pages": [
+    "index",
+    "---理解框架---",
+    "framework-boundaries",
+    "concepts",
+    "capabilities",
+    "login",
+    "---验证与运行---",
+    "conversations",
+    "files",
+    "schedules"
+  ],
+  "defaultOpen": false
+}

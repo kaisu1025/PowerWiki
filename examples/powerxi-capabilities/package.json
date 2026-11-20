@@ -1,0 +1,25 @@
+{
+  "name": "powerxi-capabilities",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch scripts/dev.ts",
+    "build": "bun scripts/build.ts",
+    "check": "tsc --noEmit",
+    "validate": "bun scripts/validate.ts",
+    "deliver": "bun scripts/deliver.ts"
+  },
+  "dependencies": {
+    "@powerxi/plugin-sdk": "file:vendor/powerxi-plugin-sdk-0.11.0-150cdc8acc15.tgz",
+    "fflate": "0.8.3",
+    "@powerxi/contracts": "file:vendor/powerxi-contracts-0.15.0-fdd856c1c0bd.tgz",
+    "zod": "4.4.3"
+  },
+  "overrides": {
+    "@powerxi/contracts": "file:vendor/powerxi-contracts-0.15.0-fdd856c1c0bd.tgz"
+  },
+  "devDependencies": {
+    "bun-types": "1.3.14",
+    "typescript": "7.0.2"
+  }
+}

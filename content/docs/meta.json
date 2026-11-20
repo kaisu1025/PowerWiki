@@ -1,0 +1,14 @@
+{
+  "title": "PowerXI",
+  "description": "企业智能运行平台",
+  "pages": [
+    "index",
+    "guide",
+    "admin",
+    "agent-building",
+    "developers",
+    "framework",
+    "operations",
+    "help"
+  ]
+}

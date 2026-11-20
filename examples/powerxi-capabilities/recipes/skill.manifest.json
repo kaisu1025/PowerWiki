@@ -1,0 +1,467 @@
+{
+  "format": 1,
+  "id": "powerxi-capabilities-skill",
+  "name": "PowerXI 能力实战",
+  "version": "1.2.0",
+  "entry": "dist/plugin.mjs",
+  "ui": {
+    "entry": "web/index.html"
+  },
+  "requires": {
+    "pluginApiMajor": 2,
+    "powerxiApiMajor": 2,
+    "features": [
+      "resource-bindings-v1",
+      "tasks-v1",
+      "skill-task-v1"
+    ]
+  },
+  "capabilities": [
+    "tasks:run",
+    "files:read",
+    "files:write"
+  ],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "heading": {
+        "type": "string",
+        "maxLength": 100,
+        "default": "PowerXI 实战笔记"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "settingsSchema": {
+    "type": "object",
+    "properties": {
+      "signature": {
+        "type": "string",
+        "maxLength": 100,
+        "default": ""
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "actions": {
+    "context": {
+      "access": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "heading": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName",
+          "heading",
+          "signature"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "startTask": {
+      "access": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 19000
+          }
+        },
+        "required": [
+          "requestId",
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "starting",
+              "unconfirmed",
+              "running",
+              "orphaned",
+              "suspended",
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "binding": {
+                  "type": "string"
+                },
+                "knowledgeBaseId": {
+                  "type": "string"
+                },
+                "documentId": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "pageOrSection": {
+                  "type": "string"
+                },
+                "excerpt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "binding",
+                "knowledgeBaseId",
+                "documentId",
+                "version",
+                "title",
+                "pageOrSection",
+                "excerpt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "text",
+          "citations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "getTask": {
+      "access": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "starting",
+              "unconfirmed",
+              "running",
+              "orphaned",
+              "suspended",
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "binding": {
+                  "type": "string"
+                },
+                "knowledgeBaseId": {
+                  "type": "string"
+                },
+                "documentId": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "pageOrSection": {
+                  "type": "string"
+                },
+                "excerpt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "binding",
+                "knowledgeBaseId",
+                "documentId",
+                "version",
+                "title",
+                "pageOrSection",
+                "excerpt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "text",
+          "citations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "cancelTask": {
+      "access": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "starting",
+              "unconfirmed",
+              "running",
+              "orphaned",
+              "suspended",
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "binding": {
+                  "type": "string"
+                },
+                "knowledgeBaseId": {
+                  "type": "string"
+                },
+                "documentId": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "pageOrSection": {
+                  "type": "string"
+                },
+                "excerpt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "binding",
+                "knowledgeBaseId",
+                "documentId",
+                "version",
+                "title",
+                "pageOrSection",
+                "excerpt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "text",
+          "citations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "readFile": {
+      "access": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "object",
+            "properties": {
+              "threadId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "threadId",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "saveFile": {
+      "access": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40000
+          }
+        },
+        "required": [
+          "threadId",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "object",
+            "properties": {
+              "threadId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "mediaType": {
+                "type": "string"
+              },
+              "size": {
+                "type": "integer"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "threadId",
+              "id",
+              "name",
+              "mediaType",
+              "size",
+              "sha256",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "resources": {
+    "assistant": {
+      "kind": "skill",
+      "required": true
+    }
+  }
+}

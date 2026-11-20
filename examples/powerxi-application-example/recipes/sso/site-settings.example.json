@@ -1,0 +1,22 @@
+{
+  "description":"在 PowerXI 后台站点配置表单填写；本文件不会自动修改平台。",
+  "development":{
+    "platformOrigin":"http://127.0.0.1:4100",
+    "callback":"http://127.0.0.1:4100/auth/callback",
+    "loginPolicy":"SSO_ONLY",
+    "issuer":"http://127.0.0.1:8180/realms/powerxi-demo",
+    "clientId":"powerxi-example",
+    "clientSecret":"local-client-demo-only",
+    "scope":"openid profile email",
+    "tokenEndpointAuthMethod":"client_secret_basic"
+  },
+  "enterprise":{
+    "platformOrigin":"https://platform.example.com",
+    "callback":"https://platform.example.com/auth/callback",
+    "issuer":"https://login.example.com/realms/company",
+    "clientId":"由企业身份管理员提供",
+    "clientSecret":"仅在 PowerXI 后台填写，不放入前端工程",
+    "scope":"openid profile email",
+    "tokenEndpointAuthMethod":"client_secret_basic"
+  }
+}

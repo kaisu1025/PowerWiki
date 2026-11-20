@@ -1,0 +1,92 @@
+---
+title: "处理审批与 SOP 人工交互"
+description: "在接入应用中展示原任务的操作参数、动态表单和确认步骤，再显式提交审批或续办。"
+icon: ClipboardCheck
+---
+
+工具审批和 SOP 暂停都需要用户明确操作。交互界面属于**接入应用父容器**；插件后端不自动批准、恢复或续办。
+
+[完整应用示例](/examples/powerxi-application-example.zip)提供可运行的工具审批、信息收集和流程确认界面。先完成[应用运行](/docs/developers/application-example)及[插件容器](/docs/developers/application-plugins)。
+
+## 1. 准备测试流程
+
+本页分两种情况，按实际需要选择：
+
+- **工具审批**：准备需要用户确认的测试工具，按第 3 步查看参数并批准或拒绝。
+- **SOP 人工交互**：按下方配置准备“收集信息 → 人工确认 → 返回结果”的流程，再在应用容器中提交任务。
+
+每次都打开原任务的详情。关闭后重新打开，应读取同一个任务。SOP 表单可填写数量 `0`、是否确认“否”，检查数字和布尔值没有被转成字符串；必填项留空时不能提交。
+
+### 准备 SOP 示例
+
+在「能力 → SOP」新建流程，开启“可用于通用 Agent”，按下面的字段配置并发布。`recipes/sop/collect-approval.json` 是结构参考，用于核对表单内容；后台通过节点编辑器维护，不要求提供 JSON 导入入口。
+
+| 顺序 | 节点 | 配置 |
+| --- | --- | --- |
+| 1 | 收集信息 | `topic` 文本、`count` 数字、`confirmed` 布尔，均必填 |
+| 2 | 人工确认 | 核对主题、数量与确认选项；摘要引用 `{{topic}}`、`{{count}}`、`{{confirmed}}` |
+| 3 | 返回结果 | `主题：{{topic}}；数量：{{count}}；是否确认：{{confirmed}}` |
+
+在[插件能力工程](/examples/powerxi-plugin-starter.zip)切换 `recipes/sop.manifest.json`、`recipes/tasks.plugin.config.ts`，让任务索引导出 `./sop`。构建发布后，将 `workflow` 绑定到上述 SOP。详细切换步骤见[运行 SOP](/docs/developers/plugin-sop)。
+
+应用用户在本教程容器中打开插件并提交任务，先填写表单，再确认流程。两个暂停点应使用同一个流程运行 ID、不同的交互 ID；最终在原任务中看到结果。
+
+## 2. 先找到具体代码
+
+| 文件 | 负责什么 |
+| --- | --- |
+| `src/lib/powerxi/interactions/task-panel.ts` | 任务详情、刷新、观察、取消、审批和 SOP 界面 |
+| `src/lib/powerxi/interactions/approvals.ts` | 展示工具名称和参数，筛选待处理审批 |
+| `src/lib/powerxi/interactions/plugin-actions.ts` | 提交前重新读取原运行或原交互，再调用 SDK |
+| `src/lib/powerxi/interactions/collect.ts` | 按声明字段生成表单，保留数字、布尔和文本类型 |
+| `src/components/powerxi-example/chat.tsx` | 普通聊天中的工具审批与运行管理 |
+| `recipes/sop/collect-approval.json` | 真实测试 SOP 的结构与字段对照 |
+
+## 3. 工具审批
+
+任务结果的 `runs` 提供运行 ID、待审批工具调用 ID、名称与参数。界面显示这些内容，让用户选择同意或拒绝。
+
+`approvePluginTask()` 会重新读取当前任务，检查仍是原运行、原工具调用，且参数没有变化，然后调用：
+
+```ts
+await platform.plugins.tasks.approve(appId, taskId, {
+  runId, toolCallId, approved,
+});
+```
+
+已回答的交互不再展示为待审批。提交期间锁定本次操作；冲突或网络结果不明确时先刷新，不自动重试或改为同意。
+
+真实工具验收时，先配置可用于测试的 MCP 工具与需要用户确认的审批策略，再按[工具接入](/docs/developers/plugin-tools)绑定技能。审批可能放行真实操作，测试样例应明确操作对象和预期结果。
+
+## 4. SOP 收集信息与确认
+
+`PluginTask.sopRuns` 提供 `canResume`、`blockedReason` 和 `interaction`。每次暂停有自己的交互 ID。
+
+`src/lib/powerxi/interactions/collect.ts` 支持当前声明的四种字段：文本、数字、布尔和邮箱。它按服务端字段生成表单；不把所有输入都转成字符串。可选空值省略，必填字段与邮箱由界面先检查，服务端再验证。
+
+提交收集信息时：
+
+```ts
+await platform.plugins.tasks.resume(appId, taskId, {
+  runId,
+  interactionId,
+  resumeData: { kind: 'collect', values },
+});
+```
+
+流程确认使用 `{ kind: 'approval', approved, comment }`。`resumePluginSop()` 提交前核对原运行、原交互 ID、交互类型及可续办状态；如果已经推进到下一次暂停，让用户刷新并核对新要求，不将旧表单套用到新交互。
+
+未知类型不生成猜测表单。服务端仍是最终校验方；普通模型的 `recover` 不用于推进运行中或失败的 SOP。
+
+## 5. 验证交互结果
+
+| 情况 | 应有行为 |
+| --- | --- |
+| 两个页面提交同一交互 | 后提交者得到原结果或冲突，刷新核对，不重复推进 |
+| 表单类型不对或缺少必填项 | 留在原暂停点，修正后针对原交互提交 |
+| 请求结果不明确 | 刷新原任务判断是否已消费，不自动再提交 |
+| 停用、只读或失去权限 | 写操作被拒绝，不能仅凭任务 ID 续办 |
+| 关闭详情或断开观察 | 释放页面资源，后台不自动取消 |
+| 服务重启后仍有有效暂停点 | 重新读取并展示原交互，用户明确提交 |
+
+普通运行恢复仅在服务端标记可恢复时提供独立按钮；未知外部写入先核对实际结果。规则见[任务、审批与恢复](/docs/guide/conversations)。

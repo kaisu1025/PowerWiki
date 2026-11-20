@@ -1,0 +1,12 @@
+{
+  "title": "开发接入",
+  "icon": "CodeXml",
+  "pages": [
+    "index",
+    "(applications)",
+    "plugins",
+    "(plugins)",
+    "(reference)"
+  ],
+  "defaultOpen": false
+}

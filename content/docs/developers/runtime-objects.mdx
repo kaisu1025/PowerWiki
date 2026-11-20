@@ -1,0 +1,104 @@
+---
+title: "使用运行对象与配套服务"
+description: "通过 Agent、Workflow 和 Tool 开始执行，并独立接入知识检索与 OCR。"
+icon: Boxes
+---
+
+本页面向使用 `@powerxi/sdk` 的接入应用。先完成[客户端与身份准备](/docs/developers/api-sdk)，再按功能选择对象或服务。应用 SDK 和 contracts 的当前源码版本为 `0.15.0`；实际工程使用发行包提供的配套版本。
+
+## 1. 确认实例开放的功能
+
+```ts
+const compatibility = await platform.compatibility();
+const features = compatibility.runtimeFeatures ?? [];
+if (!features.includes('runtime-objects-v1')) {
+  throw new Error('此实例未开放运行对象接口。');
+}
+```
+
+`runtime-objects-v1` 开放运行对象，`runtime-services-v1` 开放独立知识与 OCR，`structured-output-v1` 开放[结构化输出](/docs/developers/structured-output)。功能存在仍需当前成员拥有相应权限。
+
+## 2. 用 Agent 生成内容
+
+```ts
+const threadId = crypto.randomUUID();
+const response = await platform.getAgent().generate('请概括输入材料。', {
+  memory: { thread: threadId },
+});
+console.log(response.text, response.runId);
+```
+
+`getAgent()` 使用默认执行主体；`getAgent(id)` 使用当前用户获授权的指定主体，数字同事 ID 对应平台配置的 Agent。用 `listAgents()` 查看可用对象，不编造 ID。
+
+需要边生成边展示时，使用 `getAgent().stream(message, { memory: { thread } }, requestOptions)`，将返回的 `response.body` 交给 SSE 消费器。示例已对应到 `src/components/powerxi-example/chat.tsx` 与 `src/lib/powerxi/chat/sse.ts`；下载[应用示例](/examples/powerxi-application-example.zip)合入 CLI 工程即可查阅。
+
+`generate()` 根据原运行 ID 核对保存的结果。暂停、失败或无法确认结束时会抛出错误，不能换线程重新提交来“补一次结果”。保留原运行信息，按[任务与人工交互](/docs/guide/conversations)处理。
+
+## 3. 用 Workflow 执行 SOP
+
+```ts
+const workflows = await platform.listWorkflows();
+if (!workflows.length) throw new Error('请先发布并授权一个 SOP。');
+const workflow = platform.getWorkflow(workflows[0].id);
+const run = await workflow.createRun();
+const state = await run.start({ inputData: { message: '执行本次审核' } });
+const saved = workflow.getRun(state.runId, { threadId: run.threadId });
+```
+
+Workflow 对应已发布、分配给通用执行上下文的 SOP。`createRun()` 先创建调用句柄，服务端在启动时分配真正的运行 ID。`threadId` 与 `runId` 不可混用。显式 Agent 调用不会自动按聊天界面规则路由到 SOP，需要固定流程时直接选择 Workflow。
+
+`state` 暂停时读取原交互，用户明确填写并确认后才调用 `saved.resume({ interactionId, resumeData })`。不要自动批准、自动续办或覆盖已完成节点输出。
+
+## 4. 直接执行受限工具
+
+```ts
+const tools = await platform.listTools();
+const available = tools.find(tool => tool.directExecution);
+if (!available) throw new Error('没有获准直接执行的工具。');
+const tool = platform.getTool(available.id);
+const definition = await tool.get();
+// 按 definition 的输入 Schema 收集并验证用户输入，再显式执行：
+// await tool.execute({ requestId: crypto.randomUUID(), input });
+```
+
+直调仅开放当前用户获准、分配给通用 Agent、明确只读且无需审批的工具。需要审批或写入的工具继续通过 Agent 或 SOP 执行，不能由客户端覆盖审批设置。
+
+## 5. 独立使用知识与 OCR
+
+确认实例开放 `runtime-services-v1` 后，可不经过模型对话独立检索资料或识别文件：
+
+```ts
+const bases = await platform.knowledge.list();
+if (!bases.length) throw new Error('请先发布并授权知识库。');
+const hits = await platform.knowledge.search({
+  knowledgeBaseIds: [bases[0].id], query: '资料中的相关规定',
+});
+const citation = hits.citations[0];
+if (citation) {
+  const source = await platform.knowledge.source({
+    knowledgeBaseId: citation.knowledgeBaseId, documentId: citation.documentId,
+  });
+  // source 为受控下载 Response，不是桶地址。
+}
+```
+
+知识检索使用当前用户可访问的生效文档。不存在命中时显示无依据，不生成引用。
+
+```ts
+const { file } = await platform.getWorkspace().files.upload(crypto.randomUUID(), selectedFile);
+const job = await platform.ocr.recognize({
+  requestId: crypto.randomUUID(), file: { threadId: file.threadId, id: file.id },
+});
+const current = await platform.ocr.get(job.id);
+// 用户点击取消时：await platform.ocr.cancel(job.id);
+```
+
+`selectedFile` 来自用户选择的图片或 PDF；先读取 `ocr.capabilities()` 核对限制。每次处理一张图片或 PDF 的指定一页，校验工作文件归属；不能提交任意 URL、模型密钥或用户身份。OCR 结果为短期进程内数据，服务重启后不可恢复，长期保存需应用显式处理。
+
+应用示例的 `src/lib/powerxi/capabilities/intelligence.ts` 提供文本生成、知识检索与文件识别函数，可按需连接到自己的页面。它们不自动增加页面按钮；调用前先检查功能、模型及用户权限。
+
+## 其他对象
+
+`listSkills()` / `getSkill(id).get()` 读取获授权技能；Agent 通过 `skillIds` 使用它们。`getMemory()` 提供工作记忆，`getMemoryThread({ threadId })` 提供线程历史；`getWorkspace().files` 提供文件入口，不开放宿主命令。
+
+需要插件后端对应入口时，阅读[插件运行服务](/docs/developers/plugin-services)和[插件 SDK 与运行协议](/docs/developers/smart-applications)。

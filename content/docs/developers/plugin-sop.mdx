@@ -1,0 +1,160 @@
+---
+title: "在插件中运行 SOP"
+description: "准备流程、绑定 SOP、启动和查询运行，并明确人工暂停与续办的接入职责。"
+icon: Workflow
+---
+
+本教程让代码插件执行一个已发布的 SOP。**SOP 定义步骤，插件提交用户输入并展示状态，PowerXI 负责按流程执行和保存运行进度**。
+
+使用[能力实战工程](/examples/powerxi-plugin-starter.zip)。先完成[开发第一个插件](/docs/developers/plugins)，首次验证选择不含人工暂停的简单流程，完成后再加入信息收集、审批或工具节点。
+
+## 1. 准备一个可执行流程
+
+管理员在「能力 → SOP」创建“资料整理测试流程”：
+
+1. 开启「可用于通用 Agent」，填写名称与适用说明。
+2. 添加“Agent 处理”节点，用本次用户输入作为待处理内容；指令可参考工程的 `recipes/sop/agent-instructions.md`。
+3. 连接“返回结果”节点，配置返回前一步整理后的文本。
+4. 核对输入引用和模型依赖，保存草稿并发布。
+5. 确认测试应用用户可使用该流程及其依赖资源。
+
+这个测试流程只整理输入，不需要外部工具和人工交互。节点配置和发布说明见[SOP 工作流](/docs/admin/sop)。流程在平台维护，插件 ZIP 不会自动创建它。
+
+## 2. 选择 SOP 清单与实现
+
+```sh
+cp recipes/tasks.plugin.config.ts plugin.config.ts
+cp recipes/sop.manifest.json plugin.json
+```
+
+将 `src/server/tasks/index.ts` 改为：
+
+```ts title="src/server/tasks/index.ts"
+export { startTask, getTask, cancelTask } from './sop';
+```
+
+清单相关部分为：
+
+```json title="plugin.json · SOP 声明"
+{
+  "requires": {
+    "pluginApiMajor": 2,
+    "powerxiApiMajor": 2,
+    "features": ["resource-bindings-v1", "tasks-v1", "sop-v1"]
+  },
+  "capabilities": ["tasks:run", "files:read", "files:write"],
+  "resources": {
+    "workflow": { "kind": "sop", "required": true }
+  }
+}
+```
+
+完整清单还包含动作与页面定义。`workflow` 是绑定别名；流程实际 ID 和版本由平台按发布绑定解析，页面不填写这些归属信息。
+
+## 3. 启动、查询和取消
+
+| 文件 | 本次负责什么 |
+| --- | --- |
+| `src/server/tasks/sop.ts` | 以 `workflow` 为目标提交、查询和取消任务 |
+| `src/server/actions/tasks.ts` | 对接页面提交、查询和取消动作 |
+| `src/server/tasks/shared.ts` | 提取示例页面使用的任务摘要 |
+| `src/web/main.ts` | 显示状态和最终文本，暂停时提示到任务交互界面处理 |
+
+实际实现为：
+
+```ts title="src/server/tasks/sop.ts"
+import type { PluginCall } from '@powerxi/plugin-sdk';
+import type { TaskInput } from '../../shared/contracts';
+import { tasks } from './shared';
+
+export const startTask = (input: TaskInput, call: PluginCall) =>
+  tasks(call).start({ ...input, target: { binding: 'workflow' } });
+
+export const getTask = (id: string, call: PluginCall) => tasks(call).get(id);
+export const cancelTask = (id: string, call: PluginCall) => tasks(call).cancel(id);
+```
+
+`input` 包含 `requestId` 和用户输入 `prompt`。提交成功后查询原任务，取消也针对原任务；关闭页面或断开观察不会自动取消后台流程。
+
+统一任务结果 包含 `sopRuns`，可以读取 SOP 运行 ID、实际定义版本、节点状态和当前交互。当前示例的 `shared.ts` 只投影任务摘要，用于保持页面简单；需要流程详情时，接入应用应读取统一任务结果。
+
+## 4. 构建、绑定并发布
+
+```sh
+bun install
+bun run check
+bun run build
+```
+
+上传 `dist/powerxi-capabilities-sop-1.2.0.zip`，在测试智能应用的发布草稿中将 `workflow` 绑定到第一步已发布的流程，保存并发布。
+
+测试应用用户登录接入应用，打开该智能应用。任务能力需在真实平台上验证；本地模拟不执行 SOP，管理员预览也不能代替这一流程。
+
+## 5. 完成首次验收
+
+输入一段待整理文字，提交并刷新：
+
+1. 核对实际运行来自绑定的 SOP，而非另一个流程或普通模型。
+2. 检查节点推进情况和最终状态；完成后应得到整理文本，可继续使用已有导出功能。
+3. 为一次新执行生成新的请求标识；网络重试保留原标识和参数。
+4. 提交流程后尝试取消，按实际返回的状态确认结果。已经完成的运行可能无法再取消。
+5. 在测试环境验证无权限或依赖失效的情况，确认没有绕过流程要求。
+
+流程任务记录及管理员运行检查见[SOP 工作流](/docs/admin/sop)和[用量与可观测性](/docs/admin/observability)。
+
+## 加入人工暂停与续办
+
+加入“收集信息”或“人工确认”节点后，流程可能返回 `suspended`。完整交互由接入应用提供任务详情和表单。插件页面已提供“任务详情与人工交互”入口；[配套应用示例](/docs/developers/application-interactions)实现完整表单与续办。基础随包容器需按[父容器教程](/docs/developers/application-plugins)接入该分支。
+
+接入应用使用 `@powerxi/sdk`，在当前应用用户会话下按以下顺序处理：
+
+1. 用 `plugins.tasks.get(appId, taskId)` 读取原任务。
+2. 从 `sopRuns` 找到需要处理的运行，核对 `canResume`、`blockedReason` 和当前 `interaction`。
+3. 根据该交互显示表单或确认界面，等待用户明确提交。
+4. 用原 `runId`、当前 `interaction.id` 和符合要求的 `resumeData` 调用 `plugins.tasks.resume`。
+5. 再次查询或观察原任务，展示后续状态。
+
+<details>
+<summary>接入应用侧：提交收集信息表单的核心代码</summary>
+
+以下以文本字段收集表单为例，代码放在接入应用的任务交互界面，不放入插件后端。`runId` 来自用户当前正在处理的运行，`values` 来自对应收集信息表单：
+
+```ts
+import { createPlatformClient } from '@powerxi/sdk';
+
+const platform = createPlatformClient();
+
+async function submitCollectedFields(
+  appId: string,
+  taskId: string,
+  runId: string,
+  values: Record<string, string>,
+) {
+  const task = await platform.plugins.tasks.get(appId, taskId);
+  const run = task.sopRuns.find(item => item.runId === runId);
+  if (!run?.canResume || !run.interaction) {
+    throw new Error(run?.blockedReason ?? '当前交互已失效，请刷新任务。');
+  }
+  return platform.plugins.tasks.resume(appId, taskId, {
+    runId: run.runId,
+    interactionId: run.interaction.id,
+    resumeData: { kind: 'collect', values },
+  });
+}
+```
+
+同源客户端沿用当前会话；会话接入见[API 与 SDK](/docs/developers/api-sdk)。表单字段须符合该次暂停要求，不能把任意任务或交互 ID 作为可续办依据。
+
+</details>
+
+审批、恢复和 SOP 续办由用户在接入应用中明确操作；插件后端没有自动审批或续办接口。运行中或失败的 SOP 不能使用通用模型任务恢复接口推进。既有运行使用启动时的定义与资源快照，发布新流程后继续处理的仍是原运行。
+
+## 常见问题与扩展
+
+| 现象或目标 | 检查与下一步 |
+| --- | --- |
+| 无法绑定 SOP | 是否已发布、可用于通用 Agent、属于本站点且依赖可用 |
+| 发起时提示未声明功能 | 是否声明 `sop-v1` 和 `tasks-v1`，发布是否绑定了可用 SOP |
+| 一直处于 `suspended` | 接入应用是否已展示并提交原交互；插件刷新按钮只查询状态 |
+| 续办返回冲突 | 交互是否已消费或更新，是否使用了原运行与当前交互 |
+| 要在固定步骤调用工具 | 按[接入 MCP 工具](/docs/developers/plugin-tools#用-sop-明确安排工具步骤)配置工具节点与参数来源 |

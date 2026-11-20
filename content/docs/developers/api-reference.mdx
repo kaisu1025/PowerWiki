@@ -1,0 +1,122 @@
+---
+title: "API 接口索引"
+description: "按身份、任务、文件、应用和音频查找 HTTP 与 SDK 方法。"
+icon: List
+---
+
+本页用于查找接口。首次接入先完成[API 与 SDK](/docs/developers/api-sdk)中的认证和客户端配置。
+
+下表所有 HTTP 路径均以 `/platform/v2` 开头，SDK 指 `@powerxi/sdk`。服务端从会话核验组织、成员及资源权限；参数和精确返回类型以当前安装包声明为准。
+
+## 身份与偏好
+
+| 能力 | HTTP | SDK |
+| --- | --- | --- |
+| 版本 / 当前会话 / 应用初始化 | `GET /meta`、`/me`、`/workspace` | `compatibility()`、`me()`、`bootstrap()` |
+| 登录与身份流程 | `POST /auth/{login,logout,complete-setup,select-membership,complete-profile,change-password}` | `auth.login/logout/completeSetup/selectMembership/completeProfile/changePassword` |
+| 记忆 | `GET/PUT/DELETE /me/memory` | `getMemory().read/save/clear` |
+| 用户偏好 | `GET/PUT /me/preferences` | `preferences.read/write` |
+
+
+## 运行对象与独立服务
+
+| 能力 | HTTP（均在 `/platform/v2` 下） | SDK |
+| --- | --- | --- |
+| 对象目录 | `GET /runtime/catalog` | `listAgents/listTools/listWorkflows/listSkills` |
+| Agent | `POST /runtime/agents/:id/stream` | `getAgent(id).stream/generate/listRuns` |
+| Tool | `POST /runtime/tools/:id/execute` | `getTool(id).get/execute`；仅受控只读工具 |
+| Workflow | `POST /runtime/workflows/:id/stream` | `getWorkflow(id).createRun/getRun/stream` |
+| 知识库 | `GET /knowledge`；`POST /knowledge/search`；`GET /knowledge/source` | `knowledge.list/search/source` |
+| 独立 OCR | `POST /ocr/capabilities`、`recognize`、`get`、`cancel` | `ocr.capabilities/recognize/get/cancel` |
+| 结构化结果 | `GET /runtime/agents/:id/runs/:runId/output` | `getAgent(id).getOutput`；查询含 threadId |
+| 插件结构化结果 | `GET /plugins/:app/tasks/:id/output` | `plugins.tasks.output` |
+
+功能需核对 `runtime-objects-v1`、`runtime-services-v1` 或 `structured-output-v1`。接口示例见[对象与服务](/docs/developers/runtime-objects)及[结构化输出](/docs/developers/structured-output)。
+
+## 聊天与任务
+
+| 能力 | HTTP | SDK |
+| --- | --- | --- |
+| 对话历史 | `GET/DELETE /chat` | `getMemoryThread({ threadId }).get/page/turns/around/delete` |
+| 聊天、审批、SOP | `POST /chat` | `chat.stream/cancel` |
+| 持久运行 | `GET/POST /chat-runs` | `runs.list/observe/recover/cancel` |
+| 对话列表 | `GET/PUT /conversations` | `conversations.list/save` |
+| 定时任务 | `GET/POST /schedules`；`PUT/PATCH/DELETE /schedules/:id` | `schedules.list/create/update/pause/delete` |
+| 任务运行 / 结果 | `GET/POST /schedules/:id/runs`；`GET /schedules/:id/results` | `schedules.run/runs/results` |
+
+长对话可按页读取。先调用 `getMemoryThread({ threadId }).page()` 获取最近 40 条消息和当前运行状态。向前翻页时原样传回 `nextPage`（含 `page` 和 `snapshot`），为空时已到最早一页。加载较早消息使用同一快照，刷新最近一页会重新获取当前状态。快速定位可用 `turns()` 读取最近消息的用户轮次摘要，再用 `around(messageId)` 读取指定轮次附近的消息。服务端均核验当前站点与线程归属。
+
+## 文件与资料
+
+| 能力 | HTTP | SDK |
+| --- | --- | --- |
+| 文件上传、列表 | `GET/POST /files` | `getWorkspace().files.list/upload` |
+| 文件下载、删除 | `GET/DELETE /files/:threadId/:id` | `getWorkspace().files.download/delete/url` |
+| 资料库与文件引用 | `GET /files/library`、`/files/source`；`POST /files/resolve` | `getWorkspace().files.library/source/resolve` |
+
+## 应用与插件
+
+授权成员通过 `plugins.list()` 查看已发布插件，用 `plugins.open(appId)` 获取当前页面、发布和设置。任务方法统一返回 `PluginTask`，观察方法返回事件流，结构化结果由独立接口读取。
+
+| 能力 | HTTP | SDK |
+| --- | --- | --- |
+| 插件目录与打开 | `GET /plugins`；`POST /plugins/:app/open` | `plugins.list/open` |
+| 插件设置与调用 | `PUT /plugins/:app/settings`；`POST /plugins/:app/actions` | `plugins.settings/action` |
+| 插件页面文件通道 | `POST /plugins/:app/file-upload`；`GET /plugins/:app/file-download` | `plugins.upload/download` |
+| 插件任务观察与取消 | `GET /plugins/:app/tasks/:id`；`POST /plugins/:app/tasks/:id/cancel` | `plugins.tasks.get/cancel` |
+| 插件 OCR 查询与取消 | `POST /plugins/:app/ocr/capabilities`、`get`、`cancel` | `plugins.ocr.capabilities/get/cancel` |
+| 插件绑定资源 | `GET /plugins/:app/resources?releaseId=...` | `plugins.resources` |
+| 插件任务交互 | `GET /plugins/:app/tasks/:id/events`；`POST /plugins/:app/tasks/:id/approve`、`recover`、`resume` | `plugins.tasks.observe/approve/recover/resume` |
+| 插件知识检索与来源 | `POST /plugins/:app/knowledge/search`；`GET /plugins/:app/knowledge/source` | `plugins.knowledge.search/source` |
+| 插件语音 | `GET/POST /plugins/:app/audio/transcriptions`；`POST/PUT/DELETE /plugins/:app/audio/transcriptions/stream` | `plugins.audio.paths/capabilities/transcribe/open/append/cancel` |
+| 插件共享附件 | `GET /plugins/:app/attachments/:id` | `plugins.attachments.download` |
+
+## 音频
+
+| 能力 | HTTP | SDK |
+| --- | --- | --- |
+| 语音 / 实时语音 | `GET/POST /audio/transcriptions`；`POST/PUT/DELETE /audio/transcriptions/stream` | `audio.capabilities/transcribe/open/append/cancel` |
+
+插件 OCR 提交由代码插件后端调用 `call.platform.ocr.recognize`；接入步骤与页面上传见[OCR 实战](/docs/developers/plugin-ocr)。
+
+这里的 SDK 方法属于接入应用使用的 `@powerxi/sdk`，其中 `plugins.*` 用于承载和调用已发布的代码插件。插件后端使用 `@powerxi/plugin-sdk`，见[插件 SDK 与运行协议](/docs/developers/smart-applications)。
+
+## 按能力阅读教程
+
+[记忆与偏好](/docs/developers/application-personalization)、[定时任务](/docs/developers/application-schedules)、[应用语音](/docs/developers/application-audio)、[插件语音](/docs/developers/plugin-audio)提供对应代码与验收步骤。联网通过授权的工具执行链接入，见[联网教程](/docs/admin/web)。调用方与覆盖程度见[平台能力总览](/docs/guide/capabilities)。
+
+## 请求选项与特殊能力
+
+### 通用请求、聊天与文件
+
+- 业务方法支持 `signal`、`headers`、`keepalive`。JSON 调用可设置 `timeoutMs`，默认 45 秒。流与原始响应使用 `fetch` 或对应流接口。
+- 聊天可使用通用助手或 `coworkerIds` 指定一位数字同事，最多 1 项；审批与 SOP 续办使用 `chat.stream()`。
+- `getWorkspace().files.library()` 使用 `page/pageSize`，在数据库按授权范围筛选、排序和计数，仅为当前页读取桶内元数据；深页 OFFSET 成本随页码增加。下载返回字节，空删除响应为 204。
+- 文件可用同源 URL 下载，也可通过 `getWorkspace().files.download()` 读取响应并生成 Blob URL。
+- 后台构建凭据由独立 `@powerxi/admin-sdk` 的 `authoringTokens` 管理，路径为 `/api/admin/authoring-tokens`。见[管理 SDK](/docs/developers/admin-sdk)。
+
+### 插件调用的授权与状态约束
+
+| 插件调用 | 额外约束 |
+| --- | --- |
+| 目录、打开和动作 | 有效成员会话与应用状态；动作携带打开时的 `releaseId`，过期返回 `409 PLUGIN_RELEASE_CHANGED` |
+| 文件 | 插件动作能力声明及文件归属检查 |
+| 任务 | 真实发起成员、站点及应用来源；观察断开不取消。启动仅向声明 `tasks:run` 的代码后端开放，由平台写入可信来源 |
+| 共享附件 | 提升仅向声明能力的代码后端开放，浏览器只能下载经业务授权的附件 |
+| 归档打开 | 响应带 `readOnly=true`，动作与数据库只读规则继续生效 |
+
+插件作者使用 `@powerxi/plugin-sdk` 0.11.0，协议 `pluginApiMajor=2` 与 MCP 扩展协议分开。包规范见[插件清单参考](/docs/developers/plugin-reference#包清单)，任务与资源见[插件 SDK 与运行协议](/docs/developers/smart-applications)，数据及维护见[插件数据与迁移](/docs/developers/plugin-data)和[插件发布与维护](/docs/developers/plugin-maintenance)。
+
+<details>
+<summary>目录图标字段</summary>
+
+`PluginCatalogApp.icon` 是可选 Lucide 标识，取值由 `@powerxi/contracts/schemas/plugins` 的 `pluginIconNames` / `PluginIconName` 定义。消费端可用 `resolvePluginIcon` 对缺失或未知值回退 `app-window`。创建和更新管理草稿可传 `icon`；更新时省略该字段会保留已有选择；创建时省略则使用默认图标。
+
+</details>
+
+## API v2 的应用职责
+
+- `bootstrap()` 读取应用初始化数据。接入应用自行组织导航和页面。
+- `preferences.read(namespace)` 返回 `{ preference: { namespace, value, revision } }`；写入传 JSON 对象及读取到的 revision，新记录为 0，冲突返回 409。值最多 UTF-8 16 KiB，按站点成员和命名空间隔离。
+- 任务 `metadata` 保存产品自有 JSON。`executionScope` 形如 `{ "label": "指定资源", "arguments": { "resourceId": "resource-1" } }`，仅固定工具 schema 明确声明的顶层标量参数，最多 50 项，不扩展权限。任务元数据版本为 5，无效任务会暂停；执行上下文无约束时使用 null。
+- `businessScope` 为可选自由文本；聊天与 SOP 重试使用相同选择校验，Agent 尊重用户选择的语言。

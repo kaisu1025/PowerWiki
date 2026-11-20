@@ -1,0 +1,175 @@
+---
+title: "开发第一个插件"
+description: "运行示例、修改代码、调用 PowerXI 能力，再打包发布一个文本总结插件。"
+icon: Package
+---
+
+跟着下面四步，完成一个**文本总结插件**：输入文字，调用 PowerXI 生成要点，再把结果下载为 Markdown 文件。示例已经接好页面、按钮和服务端动作，你可以边修改边了解它如何工作。
+
+准备 **Bun 1.3.14** 和代码编辑器。前面三步可在本机完成；第四步需要可用的 PowerXI 测试环境。
+
+希望由 Codex 等工具完成代码时，可从[编程智能体编写插件](/docs/developers/plugin-agent)下载带项目指引的模板；本页帮助你理解和修改生成的代码。
+
+## 1. 运行示例
+
+[下载示例工程](/examples/powerxi-plugin-starter.zip)，解压后在终端执行：
+
+```sh
+cd powerxi-plugin-starter
+bun install
+bun run dev
+```
+
+首次安装依赖需要联网，配套 SDK 已放在工程的 `vendor/` 中。
+
+打开 [http://127.0.0.1:4311/](http://127.0.0.1:4311/)，按顺序试一次：
+
+1. 在输入框中填写几句话，点击「提交任务」。
+2. 点击「刷新状态」，看到带“本地模拟”标记的结果。
+3. 点击「保存为工作文件」，再点击「下载 summary.md」。
+
+**完成标志：** 能提交、看到结果并下载文件。
+
+<Callout title="本地预览使用模拟数据">
+此时不会连接 PowerXI 或调用真实模型。先验证页面和操作流程，真实调用在第四步发布后验证。模拟代码不会进入插件 ZIP。
+</Callout>
+
+端口被占用时，在 `plugin.config.ts` 修改 `dev.port`，或临时执行 `PLUGIN_DEV_PORT=4400 bun run dev`。导入文件支持 1 MiB 以内的 UTF-8 TXT / Markdown，任务输入最多 19,000 字符。
+
+## 2. 修改代码
+
+先把页面改成自己的文本助手。打开 `src/web/index.html`，将 `<title>` 和 `<h1>` 中的文字都改为「我的文本助手」：
+
+```html title="src/web/index.html · 修改这两处文字"
+<title>我的文本助手</title>
+<h1>我的文本助手</h1>
+```
+
+保留文件中的其他内容和元素 `id`，按钮代码通过这些 `id` 找到页面元素。再打开 `plugin.json`，将顶层 `name` 的值改为「我的文本助手」，作为平台中的插件名称。
+
+保持 `bun run dev` 运行，保存文件后刷新浏览器。
+
+**完成标志：** 页面顶部显示「我的文本助手」，提交、刷新和下载仍可使用。
+
+后面主要看这几个文件即可：
+
+| 文件 | 负责什么 |
+| --- | --- |
+| `src/web/index.html` | 页面文字与布局 |
+| `src/web/main.ts` | 按钮操作与结果展示 |
+| `src/server/tasks/model.ts` | 调用 PowerXI 模型任务 |
+| `plugin.json` | 插件名称、能力声明和动作定义 |
+
+## 3. 调用 PowerXI 能力
+
+接下来让模型按你的要求输出。打开 `src/server/tasks/model.ts`，将文件内容替换为下面的代码：
+
+```ts title="src/server/tasks/model.ts"
+import { PluginActionError, type PluginCall } from '@powerxi/plugin-sdk';
+import type { TaskInput } from '../../shared/contracts';
+import { tasks } from './shared';
+
+export const startTask = (input: TaskInput, call: PluginCall) => {
+  if (!call.platform.getAgent) throw new PluginActionError('当前发布未提供 runtime-objects-v1，请核对清单与宿主。', 409);
+  return call.platform.getAgent().startAsync({
+    requestId: input.requestId,
+    prompt: `请将以下内容整理为 3 条要点，每条一句话，不补充原文没有的信息：\n${input.prompt}`,
+  });
+};
+export const getTask = (id: string, call: PluginCall) => tasks(call).get(id);
+export const cancelTask = (id: string, call: PluginCall) => tasks(call).cancel(id);
+```
+
+你修改的是 `prompt`，它决定模型如何处理输入。`getAgent().startAsync()` 使用当前调用获准的执行主体提交任务；`tasks(call)` 按任务 ID 查询或取消同一个任务。清单已经声明 `runtime-objects-v1`、`resource-bindings-v1` 和 `tasks-v1`。
+
+三个函数分别接到「提交任务」「刷新状态」「取消任务」按钮。提交后取得任务 ID，刷新和取消都针对这个 ID 操作；它们由不同按钮触发。
+
+页面通过浏览器 SDK 调用服务端动作，动作再调用上面的函数。连接代码已在 `src/web/main.ts`、`src/server/actions/tasks.ts` 和 `src/server/index.ts` 中实现，本次修改无需调整。
+
+示例的 `plugin.json` 已声明 `tasks:run`、`files:read`、`files:write`，以及对象入口需要的 `runtime-objects-v1`、`resource-bindings-v1`、`tasks-v1`。先保留这些声明，完整字段见[插件清单参考](/docs/developers/plugin-reference#包清单)。
+
+另开终端，进入工程根目录执行 `bun run check`。
+
+**完成标志：** 类型检查通过。本地预览仍显示模拟结果；“3 条要点”的真实效果留到第四步验证。
+
+<details>
+<summary>任务调用需要记住的规则</summary>
+
+- `requestId` 是页面为一次提交生成的 UUID。同一次提交重试时保留相同标识和参数，新任务使用新标识；示例页面已处理。
+- 保留返回的任务 ID，查询到 `completed` 后再导出。
+- 关闭页面不会取消后台任务。需要停止时点击「取消任务」，并核对返回状态；状态待确认时先查原任务，避免重复提交。
+
+任务状态、审批与恢复的完整约束见[任务指南](/docs/guide/conversations)及[插件运行协议](/docs/developers/smart-applications#统一任务与交互接口)。
+
+</details>
+
+### 读取当前应用用户与配置
+
+`src/server/actions/context.ts` 使用 `call.principal.displayName` 读取 PowerXI 已核验的当前应用用户；使用 `call.config.public.heading` 和 `call.config.personal.signature` 读取导出标题与个人签名。页面显示用户信息，导出时读取这两项配置。
+
+身份由 PowerXI 随本次调用提供，页面不用传用户 ID。读取这份上下文本身不需要 `me:read`；额外调用 `call.platform.me()` 时才需声明该能力。
+
+### 读取与保存工作文件
+
+`src/server/actions/files.ts` 使用 `call.platform.files.read()` 读取导入文件，使用 `call.platform.files.write()` 保存结果。`src/web/main.ts` 负责页面上传与下载。
+
+文件使用上传返回的 `{ threadId, id }` 定位，PowerXI 按当前应用用户校验访问。保存的是该用户的工作文件；跨用户共享需另外实现[共享附件授权](/docs/developers/plugin-data#私人文件转共享附件)。
+
+需要处理审批或 SOP 暂停时，页面中的“任务详情与人工交互”按钮请求父容器打开原任务。完整容器与表单见[接入应用示例](/docs/developers/application-interactions)；插件本地模拟只覆盖基础流程。
+
+## 4. 打包发布
+
+### 构建插件 ZIP
+
+在工程根目录另开终端执行：
+
+```sh
+bun run check
+bun run build
+```
+
+得到 `dist/powerxi-capabilities-1.2.0.zip`。这是要上传的插件包，包含清单、服务端代码和页面；无需上传整个工程。以后更新同一插件时，先递增 `plugin.json` 的 `version`，再重新构建。
+
+### 准备测试环境
+
+请管理员确认 PowerXI 和插件宿主已运行，并已[配置可用的默认对话模型](/docs/admin/models)。准备一个可管理智能应用的管理员，以及一个用于实际调用的应用用户。
+
+接入应用需提供智能应用目录和打开入口和插件页面容器，并向测试用户开放应用、聊天与文件能力。
+
+<details>
+<summary>给环境维护者的具体接入条件</summary>
+
+- 准备已登录的站点测试成员，父容器需提供页面、任务和工作文件通道。
+- 插件容器支持 `actions.call`、`files.upload`、`files.download`。PowerXI 自带容器已提供这三个方法；自定义容器按[运行协议](/docs/developers/smart-applications#接入结构与职责)实现。
+- 本例使用普通模型任务，无需绑定技能、知识库或 SOP，也无需准备应用数据库。
+
+</details>
+
+### 上传并验证真实调用
+
+1. **管理员**进入「应用 → 智能应用」，创建测试应用，上传刚构建的 ZIP 并保存。
+2. 保留默认配置，按[发布流程](/docs/developers/plugin-maintenance#发布与运行)发布应用。
+3. **应用用户**登录接入应用，打开这个智能应用。
+4. 核对页面显示真实用户名称。输入几句话，点击「提交任务」，再点击「刷新状态」直到完成。
+5. 核对结果按新提示词整理为 3 条要点，并且没有“本地模拟”标记。
+6. 点击「保存为工作文件」并下载 `summary.md`，检查内容。还可以导入一份文本，或提交新任务测试取消。
+
+本例需要发布后以应用用户身份打开并验证任务调用。管理员的「预览所选版本」不能完成这一步。
+
+**完成标志：** 应用用户能在 PowerXI 环境中调用真实模型，并保存、下载结果。
+
+<details>
+<summary>遇到问题时先检查什么</summary>
+
+| 现象 | 优先检查 |
+| --- | --- |
+| 本地依赖安装失败 | 保留完整 `vendor/`，在工程根目录执行 `bun install` |
+| 页面等待连接或提示动作未注册 | 从本地预览地址或接入应用打开；核对 `plugin.json` 和 `src/server/index.ts` 的动作与页面注册 |
+| 平台中无法提交任务 | 默认模型、应用发布状态、成员状态和资源权限是否有效 |
+| 文件无权限或找不到 | 是否使用上传返回的文件定位，是否属于当前应用用户 |
+| 提示发布已变更 | 重新打开应用；同一提交不要跨发布重试 |
+| 结果仍有“本地模拟”标记 | 当前仍在本地预览地址，应从接入应用打开已发布的智能应用 |
+
+</details>
+
+完成后，从[插件能力示例](/docs/developers/plugin-recipes)继续接入技能、知识库、SOP、MCP 工具或 OCR。需要增加动作或调整构建方式时，查阅[插件开发参考](/docs/developers/plugin-reference)。

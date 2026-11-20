@@ -1,0 +1,72 @@
+---
+title: "接入插件语音输入"
+description: "用独立插件页面和父容器适配器完成 WAV 转写、文字确认及回填。"
+icon: Mic
+---
+
+本示例让用户点击插件中的“添加语音文字”，在**父容器**选择 WAV，核对转写文字后回填插件输入框。它演示语音接入，不自动录音或启动模型任务。
+
+## 1. 切换到语音示例
+
+[下载能力实战工程](/examples/powerxi-plugin-starter.zip)，解压后在工程根目录执行：
+
+```sh
+bun install --frozen-lockfile
+cp recipes/audio.manifest.json plugin.json
+cp recipes/audio.plugin.config.ts plugin.config.ts
+bun run check
+bun run deliver
+```
+
+`dist/powerxi-audio-example-1.2.0.zip` 是上传到 PowerXI 的包。示例声明 `audio:transcribe` 和 `audio-v1`，无需绑定技能或其他资源。平台需有可用语音模型，测试成员需已登录，并从接入应用打开当前发布。
+
+本地模拟不提供完整语音对话框。先完成父容器适配，再在真实测试应用中验证。
+
+## 2. 理解插件页面
+
+`src/web/audio/main.ts` 连接插件通道后调用：
+
+```ts
+const result = await api.call<{ text: string }>('audio.open');
+```
+
+父容器返回用户确认后的文字，页面再填入可编辑输入框。取消返回空文字；只读归档禁用发起按钮。后续要运行模型或保存数据，增加独立的用户提交动作即可。
+
+插件后端没有 `call.platform.audio`，也不接收语音提供方密钥。服务端入口 `src/server/audio.ts` 仅注册页面。
+
+## 3. 接入父容器适配器
+
+将 `src/integration/parent-audio.ts` 复制到**承载插件的接入应用**，使用应用的 `@powerxi/sdk` 客户端创建处理函数：
+
+```ts
+import { createPlatformClient } from '@powerxi/sdk';
+import { createAudioOpen } from './parent-audio';
+
+const openAudio = createAudioOpen(createPlatformClient(), {
+  appId, releaseId, readOnly, signal: pageController.signal,
+});
+// 在已验证的插件消息通道中，将 audio.open 分支交给 openAudio()。
+```
+
+这里的 `appId`、`releaseId`、`readOnly` 来自父容器当前的可信启动上下文。沿用[浏览器通道](/docs/developers/smart-applications#接入结构与职责)中的来源、通道与请求校验，不从 iframe 参数获取身份或任意发布 ID。关闭插件时中止 `pageController`。
+
+适配器提供文件选择、转写、编辑确认和取消对话框；使用 `plugins.audio.capabilities/transcribe`，把应用与发布固定到当前启动上下文。它不替代父容器的消息通道实现，也不会打包进插件。
+
+## 4. 使用合规音频并验证
+
+批量输入要求 16 kHz、单声道、有符号 16 位小端 PCM、标准 44 字节头的 WAV，最长 180 秒。适配器限制文件大小，服务端再验证实际格式；WebM/Opus 不能只改扩展名上传。
+
+按[发布流程](/docs/developers/plugin-maintenance)创建测试智能应用并打开，依次验证：
+
+1. 打开语音对话框，选择有效 WAV，转写、修改文字并确认，插件得到确认结果。
+2. 取消对话框，确认没有提交任务或业务数据；关闭插件后取消未完成请求。
+3. 错误文件、未配置模型、失效发布和只读打开均有明确反馈。
+
+| 文件 | 用途 |
+| --- | --- |
+| `recipes/audio.manifest.json`、`audio.plugin.config.ts` | 能力声明与构建入口 |
+| `src/web/audio/index.html`、`main.ts` | 插件按钮、结果输入框与通道调用 |
+| `src/server/audio.ts` | 注册页面 |
+| `src/integration/parent-audio.ts` | 接入应用使用的 WAV 转写与确认对话框 |
+
+需要麦克风实时输入时，由父容器增加采集与 PCM 转写，参考[应用语音教程](/docs/developers/application-audio)；iframe 仍只接收用户确认后的文本。

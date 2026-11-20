@@ -1,0 +1,47 @@
+---
+title: "让编程智能体开发接入应用"
+description: "在 CLI 工程中使用项目开发 Skill，基于公开应用 SDK 交付自己的应用。"
+icon: CodeXml
+---
+
+需要完整应用、业务页面和自己的部署时，选择项目开发；需要上传到平台的插件 ZIP 时，使用[插件开发](/docs/developers/plugin-agent)。
+
+## 1. 准备工程与开发指引
+
+先按 [CLI 教程](/docs/developers/quickstart)创建工程，在编程工具中打开包含 `powerxi.json` 的项目根目录。通过通用安装器创建的项目已包含 `.agents/skills/powerxi-project-develop/SKILL.md`。可复制项目首页的开发提示词，或用下一节的模板描述需求。
+
+已有工程使用当前发行包提供的项目开发指引，先读取 README、powerxi.json、工程实际安装的 SDK 类型与 `vendor/sdk/dist/docs/standalone-app-development.zh-CN.md`，不按工具记忆猜接口。
+
+## 2. 给出实现目标
+
+```text
+请在当前 PowerXI 接入应用中实现以下功能：
+- 面向谁，解决什么问题：
+- 输入、输出和页面操作：
+- 需要的平台能力与自有业务数据：
+- 用户权限和一个验收示例：
+
+先读项目 README、powerxi.json 和配套 SDK 文档。
+使用公开 @powerxi/sdk 与 contracts，不导入平台内部代码。
+按实例功能声明选择运行对象、结构化输出或配套服务。
+完成页面和必要的 /app-api 接口，运行工程 check/build。
+实际模型、账号、资源未就绪时明确待验证项，不用模拟成功代替集成通过。
+```
+
+业务规则与数据由应用维护。不要在工程中复制另一套平台认证、模型代理或执行状态机。服务端客户端按请求创建，身份仍由平台核验。
+
+## 3. 验证与交付
+
+先检查页面和工程构建，再在目标实例验证身份、授权、真实执行及异常状态。停止观察不等于取消；执行暂停或结果不明时查询原运行，不自动重发。
+
+项目源码是交付物，平台通过 CLI 的完整发布包安装或升级。与插件 ZIP、平台能力草稿的流程不同。
+
+## 三种开发 Skill 的分工
+
+| Skill | 工作位置 | 交付物 |
+| --- | --- | --- |
+| `powerxi-project-develop` | 接入应用工程 | 应用源码与构建结果 |
+| `powerxi-plugin-develop` | 插件工程 | 插件源码与 ZIP |
+| `powerxi-capability-build` | 目标站点构建 MCP | 技能、SOP、数字同事草稿 |
+
+这些是编程工具的开发指引，不上传为运行时技能。能力草稿的发现、验证与采纳见[平台能力构建](/docs/admin/authoring)。

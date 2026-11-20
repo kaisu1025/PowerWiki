@@ -1,0 +1,57 @@
+---
+title: "接入语音转写"
+description: "在接入应用中转写 WAV 文件，了解实时 PCM 事件流与取消方式。"
+icon: Mic
+---
+
+本教程面向使用 `@powerxi/sdk` 的接入应用。先完成 WAV 文件转写；需要边录边转写时，再接入实时 PCM 协议。插件作者使用[插件语音教程](/docs/developers/plugin-audio)。
+
+## 1. 准备模型与文件
+
+在[模型配置](/docs/admin/models)中准备可用的语音模型，确认当前成员已登录。先调用 `audio.capabilities()`，检查 `enabled`；实时转写还需 `streaming`。
+
+当前批量接口接收标准 **44 字节头的 PCM WAV**：16 kHz、单声道、有符号 16 位小端采样，最长 180 秒。浏览器 `MediaRecorder` 常产生 WebM/Opus，修改扩展名不能变成有效 WAV；应用需实际解码、重采样并编码。
+
+[下载应用示例源码](/examples/powerxi-application-example.zip)，把 `src/lib/powerxi/capabilities/types.ts`、`src/lib/powerxi/capabilities/audio.ts` 复制到已有接入应用。
+
+## 2. 转写一个 WAV
+
+在页面提供文件选择框和“转写”按钮，点击后调用：
+
+```ts
+import { createPlatformClient } from '@powerxi/sdk';
+import { transcribeWav } from '@/lib/powerxi/capabilities/audio';
+
+const platform = createPlatformClient();
+const controller = new AbortController();
+// wav 是用户在文件选择框中选取的 File。
+const { text } = await transcribeWav(platform, wav, controller.signal);
+// 将 text 填入可编辑输入框，让用户核对后再提交。
+```
+
+模块先检查能力，再上传 WAV 字节，返回 `{ text }`。转写本身不启动模型任务或保存业务数据。用户取消批量请求时调用 `controller.abort()`，界面处理取消和失败状态。
+
+## 3. 按需接入实时转写
+
+源码包 `src/lib/powerxi/capabilities/audio-stream.ts` 提供 `transcribePcm(platform, frames, onEvent, signal)`。`frames` 是应用录音模块产生的异步 PCM 分片；示例不包含麦克风采集、重采样或录音界面。
+
+| 步骤 | 接口 / 事件 | 应用负责什么 |
+| --- | --- | --- |
+| 打开 | `audio.open()` | 逐行解析 NDJSON，保留跨网络分块的数据 |
+| 等待准备 | `created`、`ready` | 记录真实 `sessionId`，等 ready 后再发送 |
+| 发送音频 | `audio.append()` | 从 0 递增 `sequence`，发送 Base64 PCM；每片最多 32,000 字节 |
+| 更新文本 | `transcript` | 展示中间文字，不提前提交业务数据 |
+| 正常结束 | 最后一次 append 的 `finish: true`，随后 `done` | 等待最终文本，停止录音并释放资源 |
+| 取消或失败 | `audio.cancel(sessionId)`、`error` | 显式释放服务端会话，再关闭读取连接和录音 |
+
+分片是偶数字节的原始 PCM，不包含 WAV 文件头，总时长同样最多 180 秒。辅助模块处理 NDJSON 拼接、准备事件、顺序发送、流中断与显式取消；录音模块需响应同一个取消信号，停止麦克风并结束分片生产。不要自动创建新会话拼接一次失败的录音。
+
+## 4. 验证与文件对照
+
+| 文件 | 验证重点 |
+| --- | --- |
+| `src/lib/powerxi/capabilities/audio.ts` | 合规 WAV 返回文字；未配置模型、错误格式能显示原因 |
+| `src/lib/powerxi/capabilities/audio-stream.ts` | 分片顺序、最终文字、取消、网络中断后的会话清理 |
+| `src/lib/powerxi/capabilities/types.ts` | 与安装的应用 SDK 类型一致 |
+
+完成平台配置后，测试有效 WAV、WebM、超过时长、主动取消和模型不可用。实时模式另外验证录音权限被拒绝、流中断与页面关闭。提供源码不代表这些环境验证已通过。

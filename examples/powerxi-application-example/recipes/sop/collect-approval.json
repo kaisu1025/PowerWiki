@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "key": "collect-and-confirm",
+  "name": "信息收集与确认示例",
+  "description": "先收集主题、数量和确认选项，再由用户确认，最后返回已确认的信息。无外部工具写入。",
+  "nodes": [
+    {"id":"collect","name":"收集信息","type":"collect","instruction":"请补齐本次任务的信息。","fields":[
+      {"key":"topic","label":"主题","inputType":"text","required":true},
+      {"key":"count","label":"数量","inputType":"number","required":true},
+      {"key":"confirmed","label":"是否确认","inputType":"boolean","required":true}
+    ]},
+    {"id":"approval","name":"人工确认","type":"approval","instruction":"核对收集的信息，确认后继续。","summaryTemplate":"主题：{{topic}}；数量：{{count}}；是否确认：{{confirmed}}"},
+    {"id":"end","name":"返回结果","type":"end","responseTemplate":"主题：{{topic}}；数量：{{count}}；是否确认：{{confirmed}}"}
+  ]
+}

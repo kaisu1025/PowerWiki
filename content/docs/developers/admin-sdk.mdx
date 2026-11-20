@@ -1,0 +1,63 @@
+---
+title: "使用管理 SDK"
+description: "通过独立后台身份开发管理工具，理解客户端、接口分组与管理权限边界。"
+icon: Settings2
+---
+
+`@powerxi/admin-sdk` 面向 Studio 和自有管理工具。应用使用 `@powerxi/sdk`，插件使用 `@powerxi/plugin-sdk`；应用用户会话不能替代后台会话。
+
+## 浏览器调用
+
+在同一公开入口完成后台登录后：
+
+```ts
+import { createAdminClient } from '@powerxi/admin-sdk';
+
+const admin = createAdminClient();
+await admin.compatibility();
+const session = await admin.session.current();
+const models = await admin.models.list(1);
+```
+
+当前管理 SDK 为 `0.3.0`，管理 API 主版本为 1；它与应用 SDK 的版本分别检查，使用目标平台交付的配套包。
+
+## 服务端调用
+
+每个请求单独创建客户端：
+
+```ts
+import { createServerAdminClient } from '@powerxi/admin-sdk';
+
+const admin = createServerAdminClient({
+  baseUrl: 'http://127.0.0.1:4102',
+  origin: 'http://127.0.0.1:4100',
+  cookieHeader: request.headers.get('cookie'),
+});
+const context = await admin.session.current();
+```
+
+这里的地址是源码 development 示例：`baseUrl` 为内部 API，`origin` 为公开网关。只转发后台会话和所选站点 Cookie，不把凭据写入源码。自有服务端表单还需通过 `onResponse` 转发获准的后台 Set-Cookie；Studio 已提供此适配。
+
+## 按职责选择入口
+
+| 分组 | 用途 |
+| --- | --- |
+| `session` | 后台身份、登录退出及密码流程 |
+| `agents`、`skills`、`workflows`、`tools`、`capabilities` | 能力配置、发布与运行管理 |
+| `models`、`network`、`web` | 模型、代理和联网 |
+| `knowledge` | 知识库、文档与版本 |
+| `evaluations`、`observability`、`dashboard` | 评测、链路与概览 |
+| `roles`、`sites` | 后台角色及授权站点 |
+| `authoringTokens` | 构建凭据签发、查询与撤销 |
+
+参数以 `AdminOperations` 类型为准，表单操作使用规定的 FormData。管理动作通过 `/api/admin/rpc/<domain.method>` 调用；客户端仅允许管理路径，权限和审计在平台服务端执行。
+
+`AdminError` 包含 status 和 code；`AdminRedirect` 携带本地 location，由管理界面处理跳转。不要将其当作普通 JSON 成功结果。
+
+普通 JSON 请求默认 45 秒，创建客户端时可配置 `timeoutMs`。按资源分组的方法沿用客户端默认值，需覆盖单次请求时使用 `admin.call(operation, args, { timeoutMs, signal })`。超时后先读取原操作状态。后台写入使用编辑快照的版本，例如知识库和技能的 `expectedUpdatedAt`、SOP 和 MCP 连接的 `revision`。发生冲突时重新加载完整配置并核对差异。
+
+SOP 列表包含最新版本摘要，完整版本历史使用 `workflows.versions` 分页读取。新建模型时可调用 `models.testDraft` 测试表单配置，测试需要 `model.manage` 权限。
+
+使用 `connectorApi<McpConnectionReport>({ action: "diagnose", id }, signal)` 查询 MCP 连接报告。它只检查授权、握手与目录发现；管理端用 `observability.metrics` 查看延迟样本、模型性能与执行结果，设置 `includeAdvanced: false` 可只读基础指标。
+
+需要现成管理界面时，按 [Studio 安装](/docs/operations/studio)部署；能力草稿连接见[平台能力构建](/docs/admin/authoring)。

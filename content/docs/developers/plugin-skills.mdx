@@ -1,0 +1,129 @@
+---
+title: "在插件中使用技能"
+description: "准备并发布一个技能，在代码插件中声明、绑定和执行，并验证输入输出。"
+icon: Puzzle
+---
+
+本教程把用户输入的零散文字整理为“要点、行动项、待确认事项”。**技能定义整理方法，插件负责页面和任务提交，PowerXI 执行已绑定的技能**。
+
+使用[能力实战工程](/examples/powerxi-plugin-starter.zip)。先完成[开发第一个插件](/docs/developers/plugins)，确认工程可安装、检查和打包。首次接入时使用本页的纯文本技能，完成后再加入工具或知识库依赖。
+
+## 1. 准备并发布技能
+
+需要运行中的 PowerXI、可用模型，以及管理员和专用测试应用用户。使用已发布且测试成员可访问的技能。
+
+1. 管理员打开「能力 → 技能」，新建“资料整理”技能。
+2. 把工程中的 `recipes/skill-quickstart/SKILL.md` 完整内容复制到技能编辑器。
+3. 保存草稿并发布，确认该技能对当前测试用户可用。
+
+模板包含有效的 `name`、`description` 和整理指令，不依赖其他资源。详细管理操作见[技能](/docs/admin/skills)。技能内容在平台维护，插件包不会自动创建或上传该技能。
+
+## 2. 选择清单与代码实现
+
+在工程根目录执行：
+
+```sh
+cp recipes/tasks.plugin.config.ts plugin.config.ts
+cp recipes/skill.manifest.json plugin.json
+```
+
+再将 `src/server/tasks/index.ts` 改为：
+
+```ts title="src/server/tasks/index.ts"
+export { startTask, getTask, cancelTask } from './skill';
+```
+
+配套清单中的相关声明如下，其余动作和输入输出定义保留在完整文件中：
+
+```json title="plugin.json · 技能声明"
+{
+  "requires": {
+    "pluginApiMajor": 2,
+    "powerxiApiMajor": 2,
+    "features": ["resource-bindings-v1", "tasks-v1", "skill-task-v1"]
+  },
+  "capabilities": ["tasks:run", "files:read", "files:write"],
+  "resources": {
+    "assistant": { "kind": "skill", "required": true }
+  }
+}
+```
+
+`assistant` 是插件约定的逻辑名称。管理员在发布时选择具体技能，代码使用别名；技能 ID、用户身份和站点信息不从页面传入。
+
+## 3. 找到实际调用位置
+
+| 文件 | 本次负责什么 |
+| --- | --- |
+| `src/server/tasks/skill.ts` | 以 `assistant` 为目标发起任务，使用统一任务结果 查询和取消 |
+| `src/server/actions/tasks.ts` | 将页面动作转换为任务调用，返回页面需要的字段 |
+| `src/web/main.ts` | 提交输入和 `requestId`，刷新状态并展示结果 |
+
+`skill.ts` 的完整实现是：
+
+```ts title="src/server/tasks/skill.ts"
+import type { PluginCall } from '@powerxi/plugin-sdk';
+import type { TaskInput } from '../../shared/contracts';
+import { tasks } from './shared';
+
+export const startTask = (input: TaskInput, call: PluginCall) =>
+  tasks(call).start({ ...input, target: { binding: 'assistant' } });
+
+export const getTask = (id: string, call: PluginCall) => tasks(call).get(id);
+export const cancelTask = (id: string, call: PluginCall) => tasks(call).cancel(id);
+```
+
+`tasks(call)` 检查宿主是否提供 `call.platform.tasks`。`input` 包含页面生成的 `requestId` 和用户输入 `prompt`。
+
+提交后，页面通过 `actions.call('getTask')` 查询原任务，直到完成或出现其他明确状态。同一次提交发生网络重试时保留相同请求标识和参数；查询不重新启动任务。
+
+## 4. 构建并绑定技能
+
+```sh
+bun install
+bun run check
+bun run build
+```
+
+产物为 `dist/powerxi-capabilities-skill-1.2.0.zip`。
+
+1. 管理员创建测试智能应用，上传包并保存。
+2. 在发布草稿的资源绑定中，将 `assistant` 绑定到第一步发布的“资料整理”技能。
+3. 保存并发布测试应用。
+4. 测试应用用户登录接入应用，打开这个智能应用。
+
+必需资源未绑定时，应先完成绑定再发布。绑定不扩大用户授权；技能在运行时仍需处于可用状态。[发布操作](/docs/developers/plugin-maintenance)。
+
+## 5. 用一段输入验收
+
+输入：
+
+```text
+需要补充插件帮助文档。先整理能力接入说明，负责人和截止时间尚未确定。
+```
+
+提交并刷新，确认：
+
+- 任务完成后输出“要点、行动项、待确认事项”三部分。
+- 内容只来自输入，不补造负责人或截止时间。
+- 修改输入后，可以用新请求标识创建新任务；取消操作作用于原任务。
+- 用没有相应权限的测试用户验证访问被拒绝，而非自动换成普通模型执行。
+
+`bun run dev` 只验证本地模拟流程，不能证明技能已加载。真实验收要从已发布的 PowerXI 测试应用发起，必要时核对原生运行记录中的资源与执行信息。
+
+## 6. 再加入其他资源
+
+| 需求 | 如何扩展 |
+| --- | --- |
+| 技能需要调用 MCP 工具 | 在技能中声明真实工具依赖并配置工具范围，按[接入 MCP 工具](/docs/developers/plugin-tools)验证实际调用 |
+| 技能需要读取知识库 | 显式声明并绑定知识资源，在任务中指定 `knowledge`；按[技能结合知识库](/docs/developers/plugin-knowledge#与技能一起使用)配置功能声明 |
+| 需要固定的多步骤流程 | 按[接入 SOP](/docs/developers/plugin-sop)配置并绑定流程 |
+
+## 常见问题
+
+| 现象 | 优先检查 |
+| --- | --- |
+| `PLUGIN_BINDING_REQUIRED` | 清单是否声明 `assistant`，当前发布是否绑定了该别名 |
+| `PLUGIN_RESOURCE_UNAVAILABLE` | 技能是否已发布、属于本站点、依赖可用且对用户开放 |
+| 页面显示的结果不像技能要求 | 是否激活了正确发布、绑定到正确技能；核对实际任务记录 |
+| 技能增加知识依赖后执行被拒绝 | 插件是否显式绑定并在任务中选用了依赖知识库 |

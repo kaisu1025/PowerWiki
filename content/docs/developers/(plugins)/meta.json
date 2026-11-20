@@ -1,0 +1,15 @@
+{
+  "title": "插件能力接入",
+  "pagesIndex": "../plugin-recipes",
+  "pages": [
+    "../plugin-skills",
+    "../plugin-knowledge",
+    "../plugin-sop",
+    "../plugin-tools",
+    "../plugin-services",
+    "../plugin-ocr",
+    "../plugin-audio",
+    "../plugin-records"
+  ],
+  "defaultOpen": false
+}

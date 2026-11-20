@@ -1,0 +1,21 @@
+# PowerXI 插件开发
+
+人工编写与编程智能体编写使用同一个模板。按需求查阅能力教程，接口以配套 SDK 类型为准。
+
+- [开发第一个插件](/docs/developers/plugins.md)
+- [编程智能体编写插件](/docs/developers/plugin-agent.md)
+- [智能体插件开发参考](/docs/developers/plugin-agent-reference.md)
+- [插件开发参考](/docs/developers/plugin-reference.md)
+- [插件 SDK 与运行协议](/docs/developers/smart-applications.md)
+- [插件数据与迁移](/docs/developers/plugin-data.md)
+- [插件校验与交付](/docs/developers/plugin-delivery.md)
+- [插件能力示例](/docs/developers/plugin-recipes.md)
+- [在插件中使用记忆、偏好与工具](/docs/developers/plugin-services.md)
+- [获取结构化输出](/docs/developers/structured-output.md)
+- [在插件中使用技能](/docs/developers/plugin-skills.md)
+- [在插件中使用知识库](/docs/developers/plugin-knowledge.md)
+- [在插件中运行 SOP](/docs/developers/plugin-sop.md)
+- [在插件中使用 MCP 工具](/docs/developers/plugin-tools.md)
+- [在插件中接入 OCR](/docs/developers/plugin-ocr.md)
+- [接入插件语音输入](/docs/developers/plugin-audio.md)
+- [数据与共享附件实战](/docs/developers/plugin-records.md)

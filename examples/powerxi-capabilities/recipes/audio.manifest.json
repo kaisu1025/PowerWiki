@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "powerxi-audio-example",
+  "name": "语音输入示例",
+  "version": "1.2.0",
+  "entry": "dist/plugin.mjs",
+  "ui": {
+    "entry": "web/index.html"
+  },
+  "requires": {
+    "pluginApiMajor": 2,
+    "powerxiApiMajor": 2,
+    "features": [
+      "audio-v1"
+    ]
+  },
+  "capabilities": [
+    "audio:transcribe"
+  ],
+  "actions": {}
+}

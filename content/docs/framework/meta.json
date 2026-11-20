@@ -1,0 +1,10 @@
+{
+  "title": "框架源码与发布",
+  "icon": "FolderCode",
+  "pages": [
+    "index",
+    "../developers/architecture",
+    "../developers/build-release"
+  ],
+  "defaultOpen": false
+}

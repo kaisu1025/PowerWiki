@@ -1,0 +1,72 @@
+---
+title: "接入定时任务"
+description: "在接入应用中创建计划、手动验证、查询运行和结果，并暂停或删除计划。"
+icon: CalendarClock
+---
+
+定时任务按时间执行智能任务。接入应用使用 `@powerxi/sdk` 的 `schedules` 管理当前用户的计划；代码插件后端没有同名接口。
+
+## 1. 准备工程
+
+先完成[API 与 SDK 接入](/docs/developers/api-sdk)，确认当前成员可使用模型及任务所需资源，平台自动化运行服务已就绪。
+
+[下载应用示例源码](/examples/powerxi-application-example.zip)，复制 `src/lib/powerxi/capabilities/types.ts`、`src/lib/powerxi/capabilities/schedules.ts` 到已有应用。模块只导出函数，导入时不会创建或运行计划。
+
+## 2. 创建一个暂停的计划
+
+```ts
+import { createPlatformClient } from '@powerxi/sdk';
+import { createPausedSchedule } from '@/lib/powerxi/capabilities/schedules';
+
+const platform = createPlatformClient();
+// 用户核对表单并点击“创建”后调用：
+const schedule = await createPausedSchedule(platform);
+```
+
+示例要求任务只回复“定时任务调用成功”，不调用外部写入工具；创建时 `enabled: false`，`maxRuns: 1`。先核对时间和描述，再启用测试。
+
+| 字段 | 示例值 | 作用 |
+| --- | --- | --- |
+| `cron` | `0 9 * * *` | 每天 09:00 |
+| `timezone` | `Asia/Shanghai` | 决定上述时间所属的时区 |
+| `scheduleLabel` | 每天 09:00 | 给用户看的说明，与实际计划保持一致 |
+| `description` | 本次要执行的指令 | 描述任务目标及必要限制 |
+| `maxRuns` | `1` | 限制测试执行次数；按需要调整 |
+| `sopId`、`files` | `null`、`[]` | 按需关联已授权的 SOP 与文件 |
+| `executionScope` | `null` | 按需固定工具参数，不扩展用户权限 |
+
+用户与组织由服务端会话确定，不在表单中让调用方填写。
+
+## 3. 启用并手动验证
+
+```ts
+import { enableSchedule, triggerSchedule, readRuns, readResults } from '@/lib/powerxi/capabilities/schedules';
+
+// 用户点击“启用”，再点击“立即运行”：
+await enableSchedule(platform, schedule.id);
+const claim = await triggerSchedule(platform, schedule.id);
+// claim 含 scheduleId、claimId、scheduledFireAt，表示触发已受理。
+const runs = await readRuns(platform, schedule.id);
+const results = await readResults(platform, schedule.id);
+```
+
+手动触发不是同步执行。运行记录可能先显示排队或执行中，稍后再刷新；结果接口返回已产生的文字与文件。不要把 `claimId` 当作任务已经完成，也不要当成结果的 `runId`。
+
+创建或触发超时后，先重新读取计划与运行记录核对状态，不自动重复创建或再次触发。测试期间保留计划 ID，便于定位和清理。
+
+## 4. 暂停、修改和删除
+
+| 操作 | 示例模块 / SDK | 含义 |
+| --- | --- | --- |
+| 列表 | `listSchedules` | 读取当前用户的计划 |
+| 暂停 | `pauseSchedule` | 停止后续按计划触发 |
+| 修改 | `platform.schedules.update(id, input)` | 用户核对后提交完整计划参数 |
+| 删除 | `deleteSchedule` | 删除计划，执行前让用户确认 |
+
+暂停或删除计划不应被当作取消某次正在运行的任务。运行状态与结果需分别核对；测试完成后暂停或删除本次计划。
+
+## 文件对照与验收
+
+`src/lib/powerxi/capabilities/schedules.ts` 包含上述独立操作，`src/lib/powerxi/capabilities/types.ts` 提供客户端类型。把创建、启用、立即运行、刷新、暂停、删除分别绑定到界面操作，避免一次加载页面就连续执行全部步骤。
+
+验证时检查：计划先暂停、时间与时区一致、触发后能看到状态和结果、第二位应用用户无法操作原用户计划。遇到资源失效或模型不可用时显示真实失败原因。基础规则见[定时任务](/docs/guide/schedules)。

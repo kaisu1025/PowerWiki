@@ -1,0 +1,30 @@
+---
+title: "帮助与排障"
+description: "按现象定位问题，找到下一步操作。"
+icon: CircleQuestionMark
+---
+
+遇到问题时，先确认当前实例、账号类型与站点，再查看具体任务或操作的错误信息。
+
+<Cards>
+<Card title="常见问题" description="账号、能力、发布、任务与文件的常见疑问。" href="/docs/help/faq" />
+<Card title="故障排查" description="按登录、模型、知识、工具与部署现象逐项检查。" href="/docs/help/troubleshooting" />
+</Cards>
+
+## 快速定位
+
+| 问题 | 首先查看 |
+| --- | --- |
+| 无法认证或后台菜单缺失 | [身份与会话](/docs/guide/login)、[账号权限](/docs/admin/permissions) |
+| 没有可用模型、模型超时 | [模型配置](/docs/admin/models)、[网络配置](/docs/operations/configuration) |
+| 文档已上传但无法回答 | [知识库发布与授权](/docs/admin/knowledge) |
+| 页面关闭后任务仍执行 | [对话、取消与恢复](/docs/guide/conversations) |
+| 插件本地可用，发布后调用失败 | [插件常见问题](/docs/developers/plugins#4-打包发布)、[发布与维护](/docs/developers/plugin-maintenance) |
+| 平台启动失败 | [启停与运行检查](/docs/operations/runtime) |
+| 平台或 SDK 升级失败 | [升级与回滚](/docs/operations/upgrades) |
+
+## 向管理员反馈时
+
+请提供访问入口、问题时间、当前站点、账号类型、操作步骤、任务或运行标识，以及完整错误码。截图和日志需要先检查，避免包含密码、API Key 或其他凭据。
+
+若涉及真实外部写入，先确认操作是否已发生，再决定重试、恢复或补偿。

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>记录与共享附件示例</title><style>/*PLUGIN_STYLE*/</style></head>
+<body>
+<h1>记录与共享附件示例</h1><p id="identity">正在连接…</p>
+<p>私人草稿仅本人可见；共享记录向本应用的其他已安装用户开放。只有记录创建者可以添加共享附件。</p>
+<fieldset disabled><legend>1. 保存一条记录</legend>
+<label for="title">标题</label><input id="title" maxlength="100">
+<label for="body">正文</label><textarea id="body" maxlength="5000"></textarea>
+<div class="controls"><button id="draft" type="button">保存私人草稿</button><button id="record" type="button">创建共享记录</button><button id="refresh" type="button">刷新列表</button></div>
+</fieldset>
+<h2>我的草稿</h2><ul id="drafts"></ul>
+<h2>共享记录</h2><ul id="records"></ul>
+<fieldset disabled><legend>2. 给自己的共享记录添加附件</legend>
+<label for="recordId">目标共享记录</label><select id="recordId"></select>
+<label for="file">UTF-8 TXT / Markdown（最多 1 MiB）</label><input id="file" type="file" accept=".txt,.md,text/plain,text/markdown">
+<button id="share" type="button">上传并添加为共享附件</button>
+<button id="attachments" type="button">查看当前记录附件</button>
+</fieldset>
+<ul id="attachment-list"></ul><p role="status" aria-live="polite">等待连接…</p>
+<script type="module">/*PLUGIN_SCRIPT*/</script></body></html>

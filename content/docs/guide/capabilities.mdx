@@ -1,0 +1,71 @@
+---
+title: "平台能力总览"
+description: "按用途、配置入口和调用方查找 PowerXI 能力、接入教程及配套示例。"
+icon: Blocks
+---
+
+PowerXI 提供智能执行、资源、身份和运行管理能力。先确定由谁调用，再选择教程：**接入应用**负责完整产品界面；**代码插件**交付页面与服务端动作；**父容器**是接入应用中承载插件页面的部分。
+
+## 从你要做的功能开始
+
+| 要实现什么 | 接入路径 | 文档与示例 |
+| --- | --- | --- |
+| 生成内容，处理工作文件 | 应用使用 Agent；插件通过 Agent 对象提交任务 | [任务入门](/docs/developers/api-sdk)、[第一个插件](/docs/developers/plugins) |
+| 按固定方法、资料或流程执行 | 技能、知识库、SOP | [技能](/docs/developers/plugin-skills)、[知识库](/docs/developers/plugin-knowledge)、[SOP](/docs/developers/plugin-sop) |
+| 查询外部系统或公开网页 | MCP 工具、联网工具 | [MCP 接入](/docs/developers/plugin-tools)、[联网配置与接入](/docs/admin/web) |
+| 把语音或图片变成文字 | 语音转写、OCR | [应用语音](/docs/developers/application-audio)、[插件语音](/docs/developers/plugin-audio)、[OCR 实战](/docs/developers/plugin-ocr) |
+| 保存用户习惯和界面选项 | 工作记忆、用户偏好 | [记忆与偏好接入](/docs/developers/application-personalization) |
+| 按时间自动执行任务 | 定时任务 | [应用定时任务](/docs/developers/application-schedules) |
+| 保存插件数据、多人共享附件 | 应用数据库、受控共享副本 | [数据与共享附件实战](/docs/developers/plugin-records) |
+
+## 能力在哪里配置
+
+这里的入口属于 PowerXI 管理后台。接入应用自行提供最终用户的使用界面。
+
+| 能力 | 用途 | 配置或管理入口 |
+| --- | --- | --- |
+| 身份、站点与授权 | 确认用户、组织和调用方权限 | [身份与会话](/docs/guide/login)、[权限配置](/docs/admin/permissions) |
+| 模型与智能任务 | 推理、生成、审批、持久运行 | [模型配置](/docs/admin/models)、[任务与对话](/docs/guide/conversations) |
+| 技能、数字同事 | 复用处理方法和角色资源 | [技能](/docs/admin/skills)、[数字同事](/docs/admin/coworkers) |
+| 知识库、本体 | 提供资料检索与本体展示 | [知识库](/docs/admin/knowledge)、[本体](/docs/admin/ontology) |
+| SOP | 定义节点、分支和人工交互 | [SOP 配置](/docs/admin/sop) |
+| MCP 工具、连接 | 接入外部查询和操作 | [工具与连接](/docs/admin/connections) |
+| 联网搜索、网页读取 | 查找并核实公开信息 | 模型与用量 → 模型配置 → [联网配置](/docs/admin/web) |
+| 语音转写、OCR | 音频、图片和 PDF 文字输入 | [模型配置](/docs/admin/models)中的语音模型与 OCR 配置 |
+| 记忆、偏好 | 保存当前用户的工作习惯与产品选项 | 应用通过用户接口读取、保存和清除；[接入教程](/docs/developers/application-personalization) |
+| 定时任务 | 管理计划、执行记录和结果 | 应用通过任务接口管理；[接入教程](/docs/developers/application-schedules) |
+| 文件、插件数据、共享附件 | 保存输入输出与应用数据 | [文件规则](/docs/guide/files)、[数据库准备与维护](/docs/developers/plugin-data) |
+| 智能应用 | 发布代码插件，供获授权成员打开 | [智能应用管理](/docs/admin/applications)、[API 索引](/docs/developers/api-reference) |
+| 构建、观测、评测 | 辅助资源构建，查看运行与质量 | [编程智能体构建](/docs/agent-building)、[运行观测](/docs/admin/observability)、[评测](/docs/admin/evaluations) |
+
+## 应用、插件和父容器如何使用
+
+应用使用 `@powerxi/sdk`；插件后端使用 `@powerxi/plugin-sdk` 的 `call.platform`；插件页面通过浏览器 SDK 请求父容器。表中“无直接接口”表示应采用所列的接入方式。
+
+| 能力 | 接入应用 | 插件与父容器 |
+| --- | --- | --- |
+| 身份与配置 | `me`、`workspace` 等 | 后端读取 `call.principal`、`call.config`；父容器转发设置和动作 |
+| 模型、技能、SOP | `getAgent/getWorkflow/getSkill`，以及聊天、运行接口 | 后端 Agent/Workflow 对象或任务接口；父容器承接观察、审批、SOP 续办 |
+| 知识检索与来源 | `knowledge.list/search/source`；承载插件用 `plugins.knowledge` | 后端 `knowledge.search`；页面来源查看由父容器承接 |
+| MCP、联网工具 | 通过已授权的智能执行链调用 | Agent / SOP 使用工具；明确只读且无需审批的工具可受限直调；无独立 web 方法 |
+| OCR | `ocr.recognize/get/cancel`；承载插件用 `plugins.ocr` | 后端 `ocr` 提交；父容器处理文件上传与任务状态 |
+| 语音 | `audio`；承载插件用 `plugins.audio` | 页面 `audio.open` → 父容器转写并让用户确认；后端无 `audio` 方法 |
+| 记忆、用户偏好 | `getMemory()`、`preferences` | 声明运行服务后使用 `getMemory()`、`preferences`；插件个人设置仍使用 `call.config.personal` |
+| 定时任务 | `schedules` | 无对应插件后端接口；由接入应用提供计划管理入口 |
+| 工作文件 | `files` | 后端 `files.read/write`；页面上传、下载经父容器 |
+| 数据与共享附件 | 应用自己的数据层；`plugins.attachments` 下载 | 后端 `call.database`、`attachments.promote`；父容器承接受控下载 |
+
+成员权限、插件能力声明和资源绑定共同决定实际可用能力。某个 SDK 方法存在，不代表当前用户或插件已获得授权。
+
+运行对象、独立知识与 OCR 见[应用对象与服务](/docs/developers/runtime-objects)；插件记忆、偏好与受限工具见[运行服务](/docs/developers/plugin-services)，字段提取见[结构化输出](/docs/developers/structured-output)。管理入口使用[管理 SDK](/docs/developers/admin-sdk)，界面由 [Studio](/docs/operations/studio)提供。
+
+## 示例从哪里获取
+
+只需按交付目标选择一份源码：
+
+- [应用示例](/examples/powerxi-application-example.zip)：合入 CLI 空白工程。聊天、插件容器、审批和 SOP 有完整页面；记忆、偏好、定时任务和语音提供按需接入的模块，位于 `src/lib/powerxi/capabilities/`。
+- [插件模板](/examples/powerxi-plugin-starter.zip)：人工与智能体共用。默认运行模型与文件示例，其他能力在 `recipes/` 中按需选择，各教程标出具体代码文件。
+
+企业 SSO 提供配置与登录入口教程；本体、评测、辅助构建和部署维护提供操作手册。实时语音提供事件流辅助代码，录音采集与重采样由应用实现。模型、身份源、数据库和资源授权仍需在目标实例中验证。
+
+首次开发先[选择开发方式](/docs/developers)。需要精确方法时再查 [API 索引](/docs/developers/api-reference)或[插件运行协议](/docs/developers/smart-applications)。

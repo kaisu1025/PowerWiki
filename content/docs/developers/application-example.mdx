@@ -1,0 +1,81 @@
+---
+title: "开发一个接入应用"
+description: "在 CLI 空白工程中加入聊天页面，再按需增加插件和人工交互。"
+icon: AppWindow
+---
+
+本教程在 [CLI 空白工程](/docs/developers/quickstart)中加入一个可修改的应用页面。页面通过 `@powerxi/sdk` 使用当前 PowerXI 会话，包含聊天、历史记录和运行控制，并提供插件容器。
+
+## 1. 准备工程
+
+先完成 [CLI 创建与初始化](/docs/developers/quickstart)，确认能从公开网关访问应用，例如 `http://127.0.0.1:4200/`。
+
+请管理员准备站点默认对话模型和有效的测试成员。测试插件时先发布应用，并为测试成员准备所需资源。
+
+## 2. 放入示例页面
+
+[下载应用示例源码](/examples/powerxi-application-example.zip)，解压后进入 `powerxi-application-example` 目录，将 `src/` 合并到**新建的 CLI 空白工程**：
+
+```sh
+cp -R src/. /absolute/path/to/my-app/src/
+cd /absolute/path/to/my-app
+bun run dev
+```
+
+复制会替换空白工程的 `src/app/page.tsx`；已有应用请先查看文件，只合入需要的组件。示例复用 CLI 工程配套的 SDK，不需要再安装另一套 SDK、启动另一台演示服务或导出静态文件。
+
+打开网关首页，通过页面中的“使用平台登录页”登录应用用户。后台管理员账号用于管理平台，不能代替应用用户验证聊天。
+
+**完成标志：** 页面显示当前用户，发送一条消息后能看到输出，刷新页面仍能读取原对话。
+
+## 3. 修改页面和聊天逻辑
+
+先修改 `src/components/powerxi-example/application.tsx` 中的标题，再修改聊天组件的提示文字。主要文件如下：
+
+| 你要修改什么 | 文件 |
+| --- | --- |
+| 首页入口 | `src/app/page.tsx` |
+| 页面标题、会话检查与登录入口 | `src/components/powerxi-example/application.tsx` |
+| 聊天、对话列表、历史和运行操作 | `src/components/powerxi-example/chat.tsx` |
+| 页面样式 | `src/components/powerxi-example/example.module.css` |
+| 同源 SDK 客户端 | `src/lib/powerxi/platform.ts` |
+| SSE 读取 | `src/lib/powerxi/chat/sse.ts` |
+
+聊天组件先读取历史，通过 `getAgent().stream()` 发起执行并消费 SSE（服务端事件流），结束时再读取平台保存的记录。流式预览与历史分开，避免重复显示重放内容。
+
+| 页面操作 | 后台行为 |
+| --- | --- |
+| 停止观察 | 断开当前连接，后台可能继续执行 |
+| 观察原运行 | 读取原运行，不重新提交消息 |
+| 取消后台运行 | 请求取消，并继续核对状态 |
+| 明确恢复原运行 | 提交前再次检查平台是否允许恢复 |
+
+断线或请求结果不明确时，先刷新原对话。完整实现不会自动重发、批准或恢复。
+
+`chat.tsx` 用 `getMemoryThread({ threadId }).page()` 读取最近一页及当前运行。「加载较早消息」传回平台返回的 `nextPage`，保留当前审批和恢复状态。主动刷新时从最近一页开始重新读取。
+
+## 4. 构建并验证
+
+在 CLI 工程根目录执行：
+
+```sh
+bun run check
+bun run build
+```
+
+按[日常运行](/docs/operations/runtime)启动构建后的应用。修改公开端口使用工程根目录 `powerxi.json` 的 `port`，停止项目后重新启动；内部端口由 CLI 管理。
+
+依次验证：发送与历史保存、加载较早消息、停止观察后重新观察、显式取消、刷新后恢复对话，以及另一用户不能读取原对话。类型检查和构建通过不代表目标环境的模型、授权或企业登录已经配置完成。
+
+默认聊天使用运行对象，需实例开放 `runtime-objects-v1`。知识检索与独立 OCR 的辅助函数在 `src/lib/powerxi/capabilities/intelligence.ts`；接入步骤见[运行对象与服务](/docs/developers/runtime-objects)。
+
+## 继续增加能力
+
+| 应用需要什么 | 下一步 | 示例中的位置 |
+| --- | --- | --- |
+| 打开代码插件 | [插件父容器](/docs/developers/application-plugins) | `src/components/powerxi-example/plugins.tsx`、`src/lib/powerxi/plugins/` |
+| 工具审批、流程表单与确认 | [审批与 SOP 人工交互](/docs/developers/application-interactions) | `src/lib/powerxi/interactions/` |
+| 企业登录 | [企业 SSO](/docs/admin/sso) | `application.tsx`、`src/lib/powerxi/auth.ts` |
+| 记忆、偏好、定时任务或语音 | 对应[能力教程](/docs/guide/capabilities) | `src/lib/powerxi/capabilities/` |
+
+示例的 `recipes/` 仅提供按需使用的 SOP 配置参考和本地身份源测试资料，运行聊天主线无需配置它们。

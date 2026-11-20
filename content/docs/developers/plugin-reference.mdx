@@ -1,0 +1,120 @@
+---
+title: "插件开发参考"
+description: "查询插件清单、包限制、调用上下文和运行结构。"
+icon: BookOpen
+---
+
+本页供开发过程中查阅。首次编写插件，从[开发第一个插件](/docs/developers/plugins)中的可运行示例开始。
+
+## 包格式与限制
+
+插件交付已构建产物，发布和打开时直接使用包内产物。
+
+| 限制 | 默认值 | `runtime.env` 参数 |
+| --- | --- | --- |
+| ZIP 大小 | 32 MiB | `POWERXI_PLUGIN_MAX_BYTES` |
+| 解压总量 | 128 MiB | `POWERXI_PLUGIN_MAX_EXPANDED_BYTES` |
+| 条目数，含目录 | 2,048 | `POWERXI_PLUGIN_MAX_ENTRIES` |
+
+修改部署配置后重启服务。后台从接口读取实际限制，离线数据库准备也读取所选 `runtime.env`。
+
+加载已有包时会重新校验，下调限制前先确认现有包符合要求。解压及文件校验在内存中进行，提高限制时需考虑服务内存和并发上传；外部反向代理另行配置请求体上限。
+
+## 包清单
+
+完整的可运行清单位于[示例工程](/examples/powerxi-plugin-starter.zip)的 `plugin.json`，[入门教程](/docs/developers/plugins#3-调用-powerxi-能力)说明如何使用已声明的能力。清单使用以下字段：
+
+| 字段 | 要求与用途 |
+| --- | --- |
+| `format`、`id`、`name`、`version` | 格式版本、插件标识、名称及包版本 |
+| `entry`、`ui.entry` | 必填，分别指向 `.mjs` 服务端入口与自包含 `.html` 页面 |
+| `requires` | `pluginApiMajor: 2`、`powerxiApiMajor: 2`；声明 `tasks:run` 时同时要求 `tasks-v1` |
+| `capabilities` | 请求使用的平台能力，声明本身不授予权限 |
+| `actions` | 必填；按动作名定义输入、输出及 `read` / `write` 访问类型；没有动作时填 `{}` |
+| `configSchema`、`settingsSchema` | 公共配置和个人设置的 JSON Schema |
+| `resources` | 技能、知识库或 SOP 的资源别名与类型 |
+| `database` | 使用应用自定义业务表时声明结构版本、迁移目录和 breaking 迁移序号 |
+| `attachments` | 使用共享附件时指定授权动作 |
+
+构建产物内包含清单指向的全部文件。网页入口使用内联脚本、样式及 data URL，构建后的页面随 ZIP 一并交付。版本号与包摘要绑定，已发布的代码和迁移文件不可原地修改。
+
+## 开发接口与调用上下文
+
+插件作者面向 `@powerxi/plugin-sdk`。SDK 提供以下接口，具体签名以当前安装的 SDK 类型声明为准；框架源码对应 `packages/plugin-sdk/src/index.ts`：
+
+| 接口 | 用途 |
+| --- | --- |
+| `ctx.ui.register()` | 注册插件页面和用户入口 |
+| `ctx.actions.register()` | 注册业务动作及输入输出 Schema |
+| `ctx.on()` / `ctx.effect()` | 管理事件监听和资源释放 |
+| `call.platform` | 使用当前调用获准的平台能力 |
+| `call.platform.ocr` | 独立文字识别，完整步骤见[接入 OCR](/docs/developers/plugin-ocr) |
+| `call.principal` | 当前已核验的应用用户和站点身份 |
+| `call.config` | 分开读取公共配置与个人配置 |
+| `call.database` | 仅在声明 `database` 时提供，对应站点应用的受限数据库连接 |
+
+`ctx` 属于共享运行实例，只存注册及服务状态；`call` 属于一次调用，携带成员、站点应用和发布版本。用户身份和个人设置不能写入共享全局变量。注册接口在内部关联 Cordis Fiber 和 effect，停止后撤销动作、监听和资源。
+
+## 管理对象与职责
+
+| 对象 | 职责 |
+| --- | --- |
+| 插件版本 | 固定的代码包、清单、配置定义、迁移文件和内容摘要 |
+| 站点应用 | 站点内可发布的实例，拥有展示信息、数据空间及当前发布指针 |
+| 发布快照 | 插件版本、公共配置、资源绑定及数据结构要求的不可变组合 |
+| 个人设置 | 按站点成员与插件应用隔离，带修订号 |
+
+同一插件可以配置成多个站点应用，各实例配置和数据独立。同一站点应用的成员共享发布和应用数据结构，业务记录由插件按访问规则授权。
+
+管理员使用后台身份维护插件；应用用户登录接入应用后，使用自己的会话调用插件。框架核验用户、站点和应用状态，业务记录的访问规则及工具执行审批继续生效。两类身份的区别见[身份与会话](/docs/guide/login)。
+
+## 组件与调用关系
+
+```mermaid
+flowchart TB
+  Admin[管理员] --> Console[后台维护与发布]
+  Member[应用用户] --> Hub[接入应用]
+  Console --> Manager[插件管理服务]
+  Hub --> Manager
+  Manager --> Records[(管理记录)]
+  Manager --> Host[独立插件宿主]
+  Host --> Cordis[Cordis 实例与功能注册]
+  Cordis --> Code[插件代码]
+  Code --> SDK[受控插件 SDK]
+  SDK --> Platform[PowerXI 公开能力]
+  Platform --> Engine[智能执行引擎]
+  Code --> Business[(插件自定义业务表)]
+```
+
+PowerXI 的插件管理服务保存应用配置与发布状态，Cordis 宿主负责加载和释放，执行引擎处理智能任务。接入应用是框架之外的消费者，通过公开接口使用这些能力；插件框架不另建审批或任务执行引擎。
+
+服务端入口默认导出注册函数。使用 `ctx.ui.register()` 注册与清单一致的页面，用 `ctx.actions.register()` 注册清单中的每个动作。宿主按发布加载入口，调用结束与实例释放由平台管理。
+
+插件可声明 `runtime-objects-v1`、`runtime-services-v1` 和 `structured-output-v1` 使用对象、配套服务与结构化结果。功能与能力权限分别校验，详见[SDK 运行协议](/docs/developers/smart-applications#运行对象与服务入口)。
+
+## 范围与数据库声明
+
+只支持代码式插件。每个插件提供 Cordis 入口和实际自定义功能代码，自定义逻辑可按需要放在页面或服务端动作中。配置用于传入代码的运行参数。数字同事、技能和 SOP 分别在对应管理模块配置。
+
+需要应用自定义业务表时，在 `plugin.json` 中提供 `database` 声明，指定结构版本与迁移目录。
+
+| 清单写法 | 运行含义 | 示例用途 |
+| --- | --- | --- |
+| 省略 `database` | 不准备应用自定义业务表，也不提供 `call.database` | 文件转换、知识问答、报表分析 |
+| 提供 `database` | 为站点应用准备独立数据空间，按声明的结构版本执行迁移 | 个人笔记、包含共享记录的协作应用 |
+
+以上用途仅为示例。个人记录、共享记录及成员访问范围由插件的业务规则决定。
+
+应用可按授权使用平台的个人设置、任务、审计和文件能力，无需为这些平台记录声明应用数据库。
+
+## 最小页面插件
+
+只需验证页面和宿主动作时，可使用 Studio 下载的开发 Skill 中的 `assets/minimal-plugin/`。示例通过只读动作显示当前成员姓名，不需要模型、资源绑定或数据库。按目录中的 README 安装配套依赖，执行 `bun build.ts` 生成 ZIP，再发布到测试站点并用成员会话打开。
+
+需要运行模型、文件或人工交互时，从[能力实战工程](/docs/developers/plugins)开始。
+
+## 接入边界
+
+插件入口由 Cordis 加载，框架执行引擎管理智能任务。接入应用通过公开 API/SDK 提供页面容器与交互。插件宿主仅加载管理员维护的可信代码，程序化加载不构成恶意代码安全沙箱。
+
+`/api/admin` 用于维护与发布，`/platform/v2` 用于应用用户的目录、打开、设置、动作和任务调用。身份与会话见[框架基础](/docs/guide/login)。

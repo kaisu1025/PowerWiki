@@ -1,0 +1,66 @@
+---
+title: "安装与运行 PowerXI Studio"
+description: "为无界面平台安装独立的管理界面，配置网关并验证管理接口兼容性。"
+icon: PanelsTopLeft
+---
+
+PowerXI Studio 是可独立安装的管理 Web 应用。通用安装器默认安装 Studio。手动部署平台归档，或创建时选择 `--no-studio`，可以按本页补装。Studio 未启用时，应用、插件和管理 API 仍可运行。
+
+## 1. 准备匹配的制品
+
+取得与目标系统、架构及平台兼容的 Studio 包和可信摘要。当前包名为 `@powerxi/studio`，版本 `0.3.1`，Node.js 主版本为 26。
+
+框架维护者在 PowerXI 源码根目录构建：
+
+```sh
+bun install --frozen-lockfile
+bun run build studio
+bun run studio:pack --out artifacts/studio
+```
+
+构建仅准备界面与管理 SDK，不需要初始化数据库。包名示例为 `powerxi-studio-0.3.1-darwin-arm64.tgz`；Linux 选择对应 Linux 制品。
+
+## 2. 安装并检查
+
+已有 CLI 项目可按项目 README 补装同版本 Studio。手工部署可让平台监督已解压的 Studio，也可以独立启动。
+
+### 随平台启动
+
+在实例 `runtime.env` 中启用 `POWERXI_STUDIO_ENABLED=true`，把 `POWERXI_STUDIO_DIRECTORY` 设为含 `studio-manifest.json` 的解包目录，移除 `POWERXI_STUDIO_URL`，然后重启平台。从网关的 `/admin/login` 使用原管理员凭据登录。
+
+### 独立运行
+
+先启动平台 API，按第 3 节配置并重启网关，再在 Studio 主机执行以下命令。替换包的绝对路径和实例地址。
+
+```sh
+bun add --global /absolute/path/powerxi-studio-0.3.1-darwin-arm64.tgz
+POWERXI_API_URL=http://127.0.0.1:4102 PLATFORM_ORIGIN=http://127.0.0.1:4100 powerxi-studio --check
+POWERXI_API_URL=http://127.0.0.1:4102 PLATFORM_ORIGIN=http://127.0.0.1:4100 PORT=4101 powerxi-studio start
+```
+
+`POWERXI_API_URL` 指向可达的 API origin，`PLATFORM_ORIGIN` 为公开入口，`PORT` 是 Studio 内部端口。以上使用源码 development 地址；CLI 项目或独立部署使用其自己的实际地址。
+
+`--check` 核对管理 API、平台 API 与 SDK 的兼容性。Studio 不持有数据库、对象存储或执行服务密钥。
+
+## 3. 配置独立 Studio 的网关
+
+使用独立进程时，移除 `POWERXI_STUDIO_DIRECTORY`，在目标平台的 `runtime.env` 中加入以下配置并重启平台。
+
+```dotenv
+POWERXI_STUDIO_ENABLED=true
+POWERXI_STUDIO_URL=http://127.0.0.1:4101
+```
+
+浏览器从公开网关的 `/admin/login` 登录，而不是从 Studio 内部端口操作。后台会话由平台服务端签发和校验。
+
+Studio 和 API 的 `PLATFORM_ORIGIN` 使用同一个公开入口。
+
+## 4. 验证完成
+
+- Studio 检查通过，公开 `/admin/login` 可打开并登录。
+- 当前管理员只看到获授权站点和模块，读取配置正常。
+- 应用用户会话保持独立，应用调用仍通过自己的授权。
+
+停用界面可设置 `POWERXI_STUDIO_ENABLED=false` 并重启平台；界面请求返回 `STUDIO_DISABLED`，管理 API 不因此关闭。源码开发环境默认包含 Studio；运行包部署需显式准备对应制品。
+
+自建管理工具见[管理 SDK](/docs/developers/admin-sdk)，资源配置顺序见[管理配置](/docs/admin)。

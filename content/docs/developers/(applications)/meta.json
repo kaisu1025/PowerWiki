@@ -1,0 +1,18 @@
+{
+  "title": "接入应用开发",
+  "pagesIndex": "../quickstart",
+  "pages": [
+    "../application-example",
+    "../api-sdk",
+    "../runtime-objects",
+    "../structured-output",
+    "../application-plugins",
+    "../application-interactions",
+    "---按需增加能力---",
+    "../application-personalization",
+    "../application-schedules",
+    "../application-audio",
+    "../api-reference"
+  ],
+  "defaultOpen": false
+}

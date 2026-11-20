@@ -1,0 +1,14 @@
+{
+  "title": "编程智能体构建",
+  "icon": "Bot",
+  "pages": [
+    "index",
+    "../admin/authoring",
+    "application",
+    "../developers/plugin-agent",
+    "---按需参考---",
+    "../developers/plugin-agent-reference",
+    "../developers/plugin-delivery"
+  ],
+  "defaultOpen": false
+}

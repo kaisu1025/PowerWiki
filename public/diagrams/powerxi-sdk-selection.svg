@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="680" viewBox="0 0 1600 680" role="img" aria-labelledby="title desc">
+<title id="title">PowerXI 场景与 SDK 选择</title>
+<desc id="desc">接入应用使用应用 SDK @powerxi/sdk 调用应用 API；插件后端使用插件 SDK @powerxi/plugin-sdk 通过插件宿主受控调用平台；Studio 和管理工具使用管理 SDK @powerxi/admin-sdk 调用管理 API。插件页面使用浏览器入口与父容器通信。</desc>
+<defs>
+  <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#3568bd"/></marker>
+  <marker id="purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7957a5"/></marker>
+  <marker id="orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a96b27"/></marker>
+  <style>
+    text{font-family:'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;fill:#233247}
+    .title{font-size:46px;font-weight:600}.heading{font-size:27px;font-weight:600}.body{font-size:22px}.small{font-size:19px;fill:#627186}.label{font-size:22px;font-weight:500;fill:#627186}.mono{font-family:Menlo,Consolas,monospace;font-size:21px}
+    .blue{fill:#3568bd}.purple{fill:#7957a5}.orange{fill:#a96b27}.green{fill:#287b63}
+    .edge{fill:none;stroke-width:2.1}.run{stroke:#3568bd;marker-end:url(#blue)}.plugin{stroke:#7957a5;marker-end:url(#purple)}.manage{stroke:#a96b27;marker-end:url(#orange)}
+  </style>
+</defs>
+<rect width="1600" height="680" fill="#fff"/>
+<text x="54" y="70" class="title">PowerXI 场景与 SDK 选择</text>
+<text x="54" y="115" font-size="25" fill="#627186">按开发目标选择 SDK，三种场景各有清晰的接入入口。</text>
+<path d="M54 145H1545" stroke="#e1e7ef" stroke-width="1.5"/>
+<text x="54" y="184" class="label">你在开发什么</text>
+<text x="475" y="184" class="label">使用哪个 SDK</text>
+<text x="1040" y="184" class="label">通过什么使用平台</text>
+<rect x="54" y="215" width="345" height="108" rx="15" fill="#fff" stroke="#dce4ee" stroke-width="1.5"/>
+<text x="78" y="255" class="heading">接入应用</text>
+<text x="78" y="296" class="small">完整应用 · 插件父容器</text>
+<rect x="475" y="215" width="490" height="108" rx="15" fill="#eff5ff"/>
+<text x="499" y="255" class="heading blue">应用 SDK</text>
+<text x="499" y="296" class="mono blue">@powerxi/sdk</text>
+<rect x="1040" y="215" width="505" height="108" rx="15" fill="#eff5ff"/>
+<text x="1064" y="255" class="heading blue">应用 API</text>
+<text x="1064" y="296" class="small">使用当前应用用户的身份与权限</text>
+<path d="M401 269H472" class="edge" stroke="#3568bd" marker-end="url(#blue)"/>
+<path d="M967 269H1037" class="edge" stroke="#3568bd" marker-end="url(#blue)"/>
+<rect x="54" y="350" width="345" height="108" rx="15" fill="#fff" stroke="#dce4ee" stroke-width="1.5"/>
+<text x="78" y="390" class="heading">代码插件后端</text>
+<text x="78" y="431" class="small">交付插件源码与 ZIP</text>
+<rect x="475" y="350" width="490" height="108" rx="15" fill="#f4f0fa"/>
+<text x="499" y="390" class="heading purple">插件 SDK</text>
+<text x="499" y="431" class="mono purple">@powerxi/plugin-sdk</text>
+<rect x="1040" y="350" width="505" height="108" rx="15" fill="#f4f0fa"/>
+<text x="1064" y="390" class="heading purple">插件托管 → 受控平台调用</text>
+<text x="1064" y="431" class="small">按声明、发布绑定与成员权限调用</text>
+<path d="M401 404H472" class="edge" stroke="#7957a5" marker-end="url(#purple)"/>
+<path d="M967 404H1037" class="edge" stroke="#7957a5" marker-end="url(#purple)"/>
+<rect x="54" y="485" width="345" height="108" rx="15" fill="#fff" stroke="#dce4ee" stroke-width="1.5"/>
+<text x="78" y="525" class="heading">Studio / 管理工具</text>
+<text x="78" y="566" class="small">独立管理界面与平台管理集成</text>
+<rect x="475" y="485" width="490" height="108" rx="15" fill="#fff3e6"/>
+<text x="499" y="525" class="heading orange">管理 SDK</text>
+<text x="499" y="566" class="mono orange">@powerxi/admin-sdk</text>
+<rect x="1040" y="485" width="505" height="108" rx="15" fill="#fff3e6"/>
+<text x="1064" y="525" class="heading orange">管理 API</text>
+<text x="1064" y="566" class="small">使用独立的后台账号与管理权限</text>
+<path d="M401 539H472" class="edge" stroke="#a96b27" marker-end="url(#orange)"/>
+<path d="M967 539H1037" class="edge" stroke="#a96b27" marker-end="url(#orange)"/>
+<text x="54" y="641" font-size="21" fill="#627186">插件页面：使用 @powerxi/plugin-sdk/browser 与父容器通信；父容器由接入应用实现。</text>
+</svg>

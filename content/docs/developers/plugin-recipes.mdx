@@ -1,0 +1,54 @@
+---
+title: "插件能力示例"
+description: "按插件要实现的功能选择能力示例，找到对应的清单、代码和发布验证步骤。"
+icon: Blocks
+---
+
+先完成[人工编写插件](/docs/developers/plugins)或[编程智能体编写插件](/docs/developers/plugin-agent)，再按功能选择下面的教程。所有示例都在[同一个插件模板](/examples/powerxi-plugin-starter.zip)中，无需另选工程。默认运行模型任务，其他示例在需要时切换。
+
+## 选择需要的能力
+
+| 你要实现什么 | 阅读 |
+| --- | --- |
+| 输入文字，生成总结并保存文件 | [模型与文件入门示例](/docs/developers/plugins) |
+| 让模型按一种固定方法处理输入 | [接入技能](/docs/developers/plugin-skills) |
+| 根据已发布资料回答，并显示引用依据 | [接入知识库](/docs/developers/plugin-knowledge) |
+| 执行多步骤流程，处理节点状态与人工暂停 | [接入 SOP](/docs/developers/plugin-sop) |
+| 使用已接入的外部查询或处理工具 | [接入 MCP 工具](/docs/developers/plugin-tools) |
+| 转写语音，确认后填入输入框 | [接入插件语音](/docs/developers/plugin-audio) |
+| 保存私人草稿和共享记录，添加共享附件 | [数据与共享附件实战](/docs/developers/plugin-records) |
+| 查询公开网页并提供来源 | [联网配置与接入](/docs/admin/web)，复用技能示例 |
+| 提取图片或 PDF 指定页的文字 | [接入 OCR 文字识别](/docs/developers/plugin-ocr) |
+
+技能定义方法，知识库提供资料，SOP 组织执行步骤，工具完成具体操作。可按公开协议组合使用；先分别跑通一种能力，再增加依赖更容易定位问题。
+
+## 示例工程中的对应位置
+
+默认的模型与文件示例可直接运行。增加其他能力时，打开相应教程，按步骤修改构建配置、清单和实现：
+
+| 你要查什么 | 在哪里 |
+| --- | --- |
+| 技能、知识库、SOP、MCP 任务实现 | `src/server/tasks/` |
+| 对应能力声明和构建入口 | `recipes/` 中的 manifest 与 config 文件 |
+| OCR、语音、数据示例页面 | `src/web/ocr/`、`src/web/audio/`、`src/web/records/` |
+| 父容器上传、语音与共享附件适配 | `src/integration/`，由接入应用集成 |
+| 准备测试技能、知识文档和流程 | `recipes/` 对应能力目录 |
+
+每篇教程都列出本次需要改动的具体文件和平台准备步骤。无需先理解其他能力的清单或资源绑定。
+
+插件的个人设置和工作文件见[入门教程](/docs/developers/plugins)。记忆、偏好和受限工具可使用[插件运行服务](/docs/developers/plugin-services)；结构化字段提取见[结构化输出](/docs/developers/structured-output)。定时任务仍由接入应用提供。
+
+## 切回普通模型
+
+```sh
+cp recipes/model.manifest.json plugin.json
+cp recipes/tasks.plugin.config.ts plugin.config.ts
+```
+
+把 `src/server/tasks/index.ts` 改回：
+
+```ts
+export { startTask, getTask, cancelTask } from './model';
+```
+
+切换后重启本地服务，或重新检查和构建部署包。

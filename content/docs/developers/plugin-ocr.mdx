@@ -1,0 +1,226 @@
+---
+title: "在插件中接入 OCR"
+description: "用独立 OCR 接口识别图片和 PDF，跟随示例完成上传、提交、查询、取消和下载文字。"
+icon: ScanText
+---
+
+本教程做一个附件文字识别应用：**选择图片或 PDF → 上传文件 → 提交识别 → 刷新结果 → 下载文字**。识别过程中也可以取消。
+
+代码插件直接调用 `call.platform.ocr`，不需要先把文件加入知识库，也不需要绑定技能或创建模型任务。PowerXI 负责选择默认 OCR 模型、核验文件权限并执行识别；插件负责页面和识别后的处理。
+
+## 谁负责哪一部分
+
+| 角色 | 本教程中的工作 |
+| --- | --- |
+| 插件开发者 | 切换示例，编写识别动作和页面，构建插件 ZIP |
+| 接入应用开发者 | 确认父容器支持图片和 PDF 上传；需要时接入 `src/integration/parent-upload.ts` |
+| 站点管理员 | 配置 OCR 模型，上传并发布测试智能应用 |
+
+同一人可以承担多个角色，但父容器适配文件应接入**承载插件的应用工程**，不放进插件服务端动作。
+
+## 1. 准备运行条件
+
+- PowerXI 与插件宿主支持 `ocr-v1`，并使用配套 SDK。
+- 识别图片和扫描 PDF 前，管理员按[模型配置](/docs/admin/models#文档识别-ocr)选择默认 OCR 模型。带正常文字层的 PDF 可直接提取文字。
+- 测试成员登录接入应用，父容器支持二进制文件上传。
+- 页面容器提供 `actions.call` 和支持二进制附件的 `files.upload`。上传返回文件定位 `{ threadId, id }`。
+
+**先核对上传通道。** 当前 PowerXI 默认插件容器的 `files.upload` 实现只接收文本，不能直接上传本例的图片和 PDF。示例附带 `src/integration/parent-upload.ts`，由接入应用的父容器接入，步骤见[接入二进制上传](#接入二进制上传)。如果容器已支持二进制上传，可直接使用。OCR 本身不需要新增父容器消息方法。
+
+## 2. 切换到 OCR 示例
+
+[下载完整示例工程](/examples/powerxi-plugin-starter.zip)，解压后执行：
+
+```sh
+cd powerxi-plugin-starter
+cp recipes/ocr.manifest.json plugin.json
+cp recipes/ocr.plugin.config.ts plugin.config.ts
+bun install
+bun run dev
+```
+
+需要 Bun 1.3.14。`vendor/` 已包含配套插件 SDK、OCR 类型和清单校验，不需要导入 PowerXI 内部源码。
+
+打开 [http://127.0.0.1:4311/](http://127.0.0.1:4311/)，选择一张 PNG/JPEG 图片或一份 PDF，点击“开始识别”，再点击“刷新结果”。页面应显示带“本地模拟”标记的文字；可下载文字，也可另开一次识别测试取消。
+
+**本地预览不读取图片文字，不连接 PowerXI 或云模型。** 它只演示页面和调用流程。真实识别要在完成上传通道接入后，发布到 PowerXI 测试应用中验证。
+
+### 先找到这些文件
+
+| 文件 | 你会在这里修改什么 |
+| --- | --- |
+| `recipes/ocr.manifest.json` | OCR 所需能力和四个动作的完整清单 |
+| `recipes/ocr.plugin.config.ts` | 选择 OCR 服务端和页面的构建入口 |
+| `src/server/ocr.ts` | 注册 OCR 页面与四个动作 |
+| `src/server/actions/ocr.ts` | 实际调用 `call.platform.ocr` |
+| `src/web/ocr/main.ts` | 上传、提交、刷新、取消和下载文字 |
+| `src/web/ocr/index.html` | 文件选择、页码、按钮与结果区域 |
+| `src/integration/parent-upload.ts` | 接入应用父容器的二进制上传适配器 |
+| `scripts/dev/platform.ts` | 仅供本地演示的模拟 OCR，不进入上传包 |
+
+OCR 使用独立入口，不需要修改 `src/server/tasks/index.ts`。构建配置把这些源码编译为包内的 `dist/plugin.mjs` 和 `web/index.html`，平台只读取构建后的文件。
+
+## 3. 声明能力和动作
+
+`recipes/ocr.manifest.json` 已是可用的完整清单。它包含：
+
+```json title="recipes/ocr.manifest.json · 能力片段"
+{
+  "requires": {
+    "pluginApiMajor": 2,
+    "powerxiApiMajor": 2,
+    "features": ["ocr-v1"]
+  },
+  "capabilities": ["files:read", "files:write", "ocr:recognize"]
+}
+```
+
+`ocr:recognize`、`ocr-v1` 和 `files:read` 必须同时声明。本例还通过页面上传文件，因此需要 `files:write`。OCR 不需要声明 `resources` 或 `database`。
+
+| 页面动作 | 服务端调用 | 清单访问类型 |
+| --- | --- | --- |
+| `ocrCapabilities` | `ocr.capabilities()`，查询模型配置与限制 | `read` |
+| `recognize` | `ocr.recognize(input)`，提交识别 | `write` |
+| `getRecognition` | `ocr.get(id)`，查询状态和结果 | `read` |
+| `cancelRecognition` | `ocr.cancel(id)`，取消识别 | `write` |
+
+保留完整清单中的动作输入输出定义。平台会按 Schema 校验参数；能力声明也不能代替用户权限和文件授权。
+
+## 4. 在服务端调用 OCR
+
+`src/server/actions/ocr.ts` 是全部 OCR 后端逻辑：
+
+```ts title="src/server/actions/ocr.ts"
+import type { PluginCall, PluginOcrInput } from '@powerxi/plugin-sdk';
+
+const ocr = (call: PluginCall) => {
+  if (!call.platform.ocr) throw new Error('当前 PowerXI 未提供 OCR 接口，请使用支持 ocr-v1 的配套版本。');
+  return call.platform.ocr;
+};
+
+export const capabilities = (_input: unknown, call: PluginCall) => ocr(call).capabilities();
+export const recognize = (input: unknown, call: PluginCall) => ocr(call).recognize(input as PluginOcrInput);
+export const get = (input: unknown, call: PluginCall) => ocr(call).get((input as { id: string }).id);
+export const cancel = (input: unknown, call: PluginCall) => ocr(call).cancel((input as { id: string }).id);
+```
+
+`src/server/ocr.ts` 将这四个处理函数注册到清单中的动作名。页面调用动作时，PowerXI 注入当前成员、应用和发布上下文。插件不从页面接收用户身份或模型密钥，也不指定 OCR 供应商。
+
+### 识别输入是什么
+
+```ts
+const job = await call.platform.ocr!.recognize({
+  requestId: crypto.randomUUID(),
+  file: { threadId, id }, // 当前用户有权读取的已上传文件
+  page: 1,
+  forceOcr: false,
+});
+```
+
+- `requestId`：一次提交的唯一标识。网络超时后，用原标识和原参数重试；不要重新上传或生成新标识。
+- `file`：文件上传返回的定位。OCR 接口接收文件定位，不接收 URL、文件字节或本地路径。
+- `page`：PDF 每次识别一页；图片只能填 `1`。
+- `forceOcr`：PDF 默认优先提取已有文字，扫描页或无法正常提取的页面使用 OCR；勾选强制识别时，页面转为图片后调用 OCR。
+
+`recognize()` 返回识别请求及状态，耗时处理在后台进行。后续按 `job.id` 查询，不要重新调用 `recognize()` 来刷新。
+
+## 5. 在页面上传和展示结果
+
+`src/web/ocr/main.ts` 通过浏览器 SDK 连接父容器。调用链为：
+
+```text
+files.upload → 文件定位
+    ↓
+actions.call('recognize')
+    ↓
+src/server/actions/ocr.ts → call.platform.ocr.recognize()
+    ↓
+actions.call('getRecognition') → 展示返回的文字
+```
+
+页面上传使用 `File.arrayBuffer()`，保留原文件内容：
+
+```ts title="src/web/ocr/main.ts · 上传"
+const file = await api.call<{ threadId: string; id: string }>('files.upload', {
+  name: source.name, mediaType: source.type, bytes: await source.arrayBuffer(),
+});
+```
+
+示例在上传成功后保存文件定位、`requestId`、页码和识别选项。提交失败时，选择相同文件和选项重试会沿用原参数。刷新按钮只调用 `getRecognition`；本例采用手动刷新，便于看清每次调用。
+
+| 返回状态 | 页面如何处理 |
+| --- | --- |
+| `running` | 显示识别中，允许刷新或取消 |
+| `completed` | 展示 `result.pages[].text`；`truncated` 为真时提示文字已截取 |
+| `failed` | 展示 `error.message`，根据 `retryable` 提示是否适合重试 |
+| `cancelled` | 显示已取消，不展示识别文字 |
+
+结果通过 `textContent` 展示。下载链接使用这些文字生成本地 TXT，不会自动写入业务数据或创建知识库文档。`cancel()` 只返回 `{ id, status }`；若它表示已经完成，示例再查询实际结果。
+
+关闭页面不会自动取消后台识别。需要停止时点击“取消识别”。
+
+### 接入二进制上传
+
+这一步由**接入应用的父容器**完成，文件是 `src/integration/parent-upload.ts`。把它复制到接入应用，在原有 MessagePort 处理代码中，将 `files.upload` 交给该适配器：
+
+```ts title="接入应用父容器 · 上传分支"
+import { createFileUpload } from './parent-upload';
+
+// launch 来自已鉴权的启动响应；threadId 由父容器创建。
+const uploadFile = createFileUpload({
+  appId: launch.appId,
+  releaseId: launch.releaseId,
+  threadId,
+  readOnly: launch.readOnly === true,
+  signal: controller.signal,
+});
+
+// 放在已有的、已核验来源的消息处理函数内：
+if (method === 'files.upload') return uploadFile(input);
+```
+
+适配器将二进制内容包装为 `FormData`，通过同源会话请求当前应用的 `/platform/v2/plugins/:appId/file-upload`，并返回文件定位；也保留文本上传。应用、发布、线程和只读状态来自父容器，不能由 iframe 参数覆盖。沿用原有窗口来源校验和 MessagePort，不把会话 Cookie 传给插件页面。
+
+这个文件不属于插件后端，构建不会将它放入插件 ZIP。平台仍会校验清单、文件范围、成员权限和发布状态。
+
+## 6. 打包、发布并验证
+
+```sh
+bun run check
+bun run build
+```
+
+生成 `dist/powerxi-capabilities-ocr-1.2.0.zip`。包内只有清单、服务端产物和页面，不包含模拟实现或父容器代码。
+
+管理员创建测试智能应用，上传、保存并发布。**不需要配置资源绑定。** 用测试应用用户打开，按下面顺序核对：
+
+1. “检查 OCR 配置”显示真实模型配置状态。
+2. 上传一张文字清晰的图片，提交后刷新到完成，核对文字与原图，下载 TXT。
+3. 上传一份有文字层的 PDF，选择实际存在的页码；再测试扫描 PDF 和强制识别。
+4. 发起另一笔识别并取消，以返回状态为准；识别已完成时查询最终结果。
+5. 验证错误页码、超限文件、没有默认 OCR 模型和失去文件权限时的提示。
+
+真实鉴权、文件存储、模型调用和云识别效果必须在目标实例中验收。本地模拟或打包成功不能代替这些检查。
+
+## 限制与常见问题
+
+| 情况 | 处理方式 |
+| --- | --- |
+| 图片或 PDF 太大 | 平台 OCR 支持 PNG/JPEG 最大 7 MiB、PDF 最大 20 MiB；本例上传适配器将 PDF 限为 8 MiB，部署和文件服务还可能更小 |
+| PDF 页数很多 | 最多 500 页，每个请求只处理一页；按需选择页码 |
+| 结果截断 | 每页最多 24,000 字符，检查 `truncated`，必要时拆分资料 |
+| 图片或扫描页提示未配置模型 | 设置默认 OCR 模型，再点击“检查 OCR 配置”；当前支持范围见[模型配置](/docs/admin/models#文档识别-ocr) |
+| 上传仍要求文本文件 | 父容器尚未接入二进制上传，按[上传适配步骤](#接入二进制上传)处理 |
+| 查询返回 `PLUGIN_OCR_NOT_FOUND` | 结果已过期或服务已重启，重新打开页面，再由用户明确发起识别 |
+| 识别后还要继续处理 | 使用返回文字调用[模型或技能](/docs/developers/plugins)，或按业务规则保存；OCR 不自动推进后续流程 |
+
+识别最长执行 90 秒，终态结果临时保留 10 分钟，不提供持久任务恢复。需要长期保留时下载文字，或由应用显式保存。图片和需要 OCR 的 PDF 页面会发送到配置的云服务并产生调用费用。
+
+## 切回任务示例
+
+```sh
+cp recipes/model.manifest.json plugin.json
+cp recipes/tasks.plugin.config.ts plugin.config.ts
+```
+
+把 `src/server/tasks/index.ts` 改回从 `./model` 导出，再重启开发服务或重新构建。完整任务教程见[开发第一个插件](/docs/developers/plugins)。

@@ -1,0 +1,138 @@
+---
+title: "构建与发布"
+description: "平台源码开发、验证、完整发行包与产品模板交付。"
+icon: PackageCheck
+---
+
+本页面向 PowerXI 框架维护者。你可以在源码环境修改和验证框架，也可以直接从源码制作发行包；随包产品模板由各产品仓库提供源码、配置及 check/build 命令。
+
+平台源码开发和发布构建只在 PowerXI 仓库进行；解压后的平台包用于部署运行，产品模板保留源码供开发。
+
+## 选择本次工作
+
+| 目标 | 从哪里开始 |
+| --- | --- |
+| 修改框架并本地验证 | [源码开发与检查](#源码开发与检查)，需要初始化开发环境 |
+| 只制作发行包 | [本地测试包与正式发布](#本地测试包与正式发布)，无需先启动服务或连接数据库 |
+| 将产品源码加入套装 | [产品仓库要求](#产品仓库要求)，再通过 `--products` 打包 |
+
+## 源码开发与检查
+
+准备 **Node.js 26、Bun 1.3.14、Python 3/venv、Git、tar**；本地运行和 Linux 交叉构建另需 Docker Compose。以下命令在 **PowerXI 仓库根目录**执行：
+
+```sh
+bun install --frozen-lockfile
+bun run agent:prepare
+bun run env init development
+bun run dev
+```
+
+管理入口为 `http://127.0.0.1:4100/admin/login`。首次登录时，用户名可使用页面默认的 `admin`，也可自选；密码填写初始化生成的 `ADMIN_ACCESS_KEY`，位于 `.local/environments/development/bundle/runtime.env`。
+
+保持 `bun run dev` 运行，另开终端，在 **PowerXI 仓库根目录**执行以下命令即可查看初始密码，无需安装额外搜索工具：
+
+macOS / Linux / WSL2（自带 `grep`）：
+
+```sh
+grep '^ADMIN_ACCESS_KEY=' .local/environments/development/bundle/runtime.env
+```
+
+<details>
+<summary>从 Windows 终端查看配置文件</summary>
+
+Windows PowerShell（自带 `Select-String`，适用于配置文件可从 Windows 路径访问时）：
+
+```powershell
+Select-String -Path .local\environments\development\bundle\runtime.env -Pattern '^ADMIN_ACCESS_KEY='
+```
+
+Windows CMD（命令提示符，自带 `findstr`，同样需能访问配置文件）：
+
+```cmd
+findstr /B "ADMIN_ACCESS_KEY=" .local\environments\development\bundle\runtime.env
+```
+
+</details>
+
+Windows 开发环境在 WSL2 内运行；仓库位于 WSL2 文件系统时，在 Ubuntu 终端使用上面的 `grep` 命令。
+
+将输出中 `ADMIN_ACCESS_KEY=` 后面的值填入登录页的密码框；不复制字段名、等号或值的外层引号。初始化后台账号并修改密码后，后续登录使用该账号的新密码。成员开通见[应用用户准备](/docs/operations/runtime#开通项目应用用户)。
+
+| 操作 | 命令 |
+| --- | --- |
+| 再次启动 | `bun run env up development`，再 `bun run dev` |
+| 停止并保留数据 | 先 Ctrl+C，再 `bun run env stop development` |
+| 查看基础设施状态 | `bun run env status development` |
+| 交付检查 | `bun run check`、`bun run build` |
+| 运行生产构建 | `bun run start`，同一环境先退出 dev |
+| 单独回归 | `bun run check:regression`；数据库要求见[回归测试](/docs/developers/architecture#回归测试) |
+
+`bun run check:cli` 自动编译 CLI 并运行其测试；`cli:build` 仅供内部编译使用。
+
+| 环境 | 网关（控制台 / API） | Agent / 身份服务 | PostgreSQL / S3 |
+| --- | --- | --- | --- |
+| development | 4100（4101 / 4102） | 4104 / 4105 | 16433 / 4900 |
+| test | 3200（3201 / 3202） | 2200 / 2201 | 17433 / 4901 |
+
+各环境位于 `.local/environments/<环境>/`，可用 `bun run env init test` 创建测试环境。其他部署显式传 `--file /absolute/path/runtime.env`，不在应用目录放运行 `.env`。
+
+## 本地测试包与正式发布
+
+安装源码依赖并完成 `bun run check` 后打包，**无需先运行 build、初始化环境或连接数据库/存储**。归档校验使用系统 python3，无需准备文件执行的 Python 工具环境。
+
+```sh
+bun install --frozen-lockfile
+bun run check
+# 本机平台包，包含当前未提交修改
+bun run release build --local
+# 同时包含多个独立产品仓库，无需先分别导出模板
+bun run release build --local --products ../ProductA,../ProductB
+```
+
+| 参数 | 用途 |
+| --- | --- |
+| `--local` | 测试包；输出 `artifacts/local-releases/<平台>/`，版本带本地时间及源码摘要 |
+| 不加 `--local` | 正式包；输出 `artifacts/releases/<平台>/`，平台及所选产品仓库均须提交、工作区干净 |
+| `--products 路径1,路径2` | 包含指定产品；先核对组件配套，再从源码快照安装依赖、检查和构建 |
+| `--target linux-x64` | 在 Docker 中构建 Linux x64 包，先确认 `docker info` 成功 |
+| `--out artifacts/review` | 改为输出到 `artifacts/review/<平台>/` |
+
+默认目标是本机；支持 macOS ARM64 与 Linux x64，Windows 在 WSL2 内操作。Linux 上不能交叉构建 macOS 包。首次下载依赖和镜像需联网；源码、目标和工具链未变时复用平台包，模板内容未变时复用套装。
+
+正式发布先核对 release.config.json 的版本与组件配套范围；同路径同版本不可覆盖。所有产品验证成功后才生成套装，版本附加模板集合摘要；配套不一致时先更新并验收产品。
+
+## Studio 与平台分别交付
+
+平台归档使用 `build core`，Studio 作为独立制品一起分发。管理界面通过 `bun run build studio` 与 `bun run studio:pack` 独立打包；完整安装步骤见[Studio](/docs/operations/studio)。应用、插件、管理 API 不依赖 Studio 进程。
+
+应用 SDK 位于发行包 `sdk/`，管理 SDK 位于 `admin-sdk/`，插件 SDK 位于 `plugin-sdk/`。协议类型与 Schema 统一由 contracts 提供，从 `@powerxi/contracts/schemas/<domain>` 导入，不维护第二套 Schema 实现。
+
+## 产物、校验与交付
+
+交付 `.tar.gz`、同名 `.sha256` / `.json` 和 `使用说明.md`。归档包含平台、SDK/CLI、所选模板及 `创建项目.sh`；接收方按[快速开始](/docs/developers/quickstart)校验和创建项目。
+
+平台仅交付编译后的运行工具、独立服务产物及其依赖；SDK/CLI 由完整发布流程内部打包，公开组件保留类型声明。产品模板使用 `template.json` 和 `files/`，保留完整产品源码，不含本机状态。
+
+`runtime/` 是编译后的部署工具，`services/` 是 API 等独立运行产物目录，`apps/agent/` 是 Agent 产物，`packages/` 只含必要的内部编译包、CLI 及数据库迁移资源。平台包不含开发用 `src`、测试、构建器或开发依赖；首次初始化仍使用随包的 Prisma 迁移工具。
+
+`release-manifest.json` 记录逐文件摘要、编译入口、运行目标、组件版本及数据库迁移摘要。构建会检查平台源码边界及 SDK/CLI 内部归档；运行配置、业务数据、密钥、源码映射及包外 Python 环境不进入归档。Node 主版本和 Bun 精确版本需匹配包内记录。
+
+### 正式分发
+
+在 Apple 芯片 Mac 的 PowerXI 源码根目录准备工具链与 Docker，更新 `release.config.json` 和各组件版本，提交并确认工作区干净，完成[合并与正式发布验收](/docs/operations/data-maintenance#合并与正式发布验收)，然后运行：
+
+```sh
+bun run release package
+```
+
+命令检查并生成 macOS ARM64 与 Linux x64 的平台归档、对应 Studio 制品和通用安装器。上传 `artifacts/distribution/<平台版本>/upload/` 中同批文件到发布站点，在发布说明中提供 `install.sh` 的直接 HTTPS 下载地址。按[创建接入应用](/docs/developers/quickstart)在目标系统验证初始化、启动及 Studio 登录。
+
+发布包可对相同内容使用硬链接共享，安装时仍逐文件校验摘要；使用同一发行包配套的 CLI 和发布工具。已安装程序目录保持只读，修改程序通过重新构建与安装新版本完成。
+
+## 产品仓库要求
+
+产品仓库维护 `package.json` 中的名称、版本及 check/build 命令，以及 `powerxi.json` 中的应用配置和平台配套信息。通过 `--products` 直接加入发布包，无需提前导出模板；本机配置、数据和密钥不进入模板，也不记录模板来源。
+
+## 可清理产物
+
+依赖、`.next/`、`dist/`、Prisma 生成代码、`next-env.d.ts`、控制台技能下载 ZIP、`tmp/` 和 `artifacts/` 均可重新生成。清理后从 `bun install --frozen-lockfile` 开始恢复。**保留 `.local/` 中的凭据和持久数据。**

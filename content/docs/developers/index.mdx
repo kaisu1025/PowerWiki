@@ -1,0 +1,22 @@
+---
+title: "选择开发方式"
+description: "选择接入应用或代码插件的开发路径，查找能力教程与接口参考。"
+icon: CodeXml
+---
+
+先看你要交付什么，再进入对应教程。**接入应用**是你维护页面和部署的完整应用；**代码插件**是上传到 PowerXI、供授权用户使用的功能包。
+
+| 你要做什么 | 从这里开始 | 最后得到什么 |
+| --- | --- | --- |
+| 创建自己的应用，或给现有系统增加智能能力 | [接入应用开发](/docs/developers/quickstart)；已有工程可直接看 [API 与 SDK](/docs/developers/api-sdk) | 使用 `@powerxi/sdk` 的应用工程 |
+| 自己编写一个可发布的插件 | [人工编写插件](/docs/developers/plugins) | 使用 `@powerxi/plugin-sdk` 的插件 ZIP |
+
+希望交给编程智能体完成时，进入独立的[编程智能体构建](/docs/agent-building)章节，其中包含平台能力构建与插件开发两条路径。
+
+## 插件如何在应用中使用
+
+管理员将插件 ZIP 上传到 PowerXI，配置并发布为**智能应用**。用户在接入应用中打开它；接入应用需要提供[插件父容器](/docs/developers/application-plugins)。
+
+人工编写与智能体编写使用同一个插件模板，运行方式相同。完成入门后，再从[插件能力接入](/docs/developers/plugin-recipes)选择技能、知识库、SOP、工具或 OCR 等功能，无需一次学习全部能力。
+
+修改 PowerXI 本身或制作发行包，进入[框架源码与发布](/docs/framework)。

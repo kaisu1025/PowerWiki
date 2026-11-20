@@ -1,0 +1,79 @@
+---
+title: "在插件中使用记忆、偏好与工具"
+description: "声明运行服务，读取和保存记忆与偏好，并受控调用只读工具。"
+icon: Blocks
+---
+
+插件后端通过 `call.platform` 使用获准服务。记忆、偏好和只读工具接口需要 `runtime-services-v1`；它们与模型任务的对象接口分别声明，不必为了读记忆额外申请任务执行权限。
+
+## 1. 声明需要的服务
+
+在 `plugin.json` 的现有清单中加入所需功能及权限。下面仅是相关字段，应与本插件的其他声明合并：
+
+```json
+{
+  "requires": {
+    "pluginApiMajor": 2,
+    "powerxiApiMajor": 2,
+    "features": ["runtime-services-v1"]
+  },
+  "capabilities": [
+    "memory:read", "memory:write",
+    "preferences:read", "preferences:write",
+    "tools:read", "tools:execute"
+  ]
+}
+```
+
+只保留功能实际需要的权限。宿主和平台仍逐次核验当前应用、发布、成员与资源权限。当 `call.readOnly === true` 时（如归档读取或共享附件授权），保存或清空记忆、写入偏好，以及执行工具会返回 `403 PLUGIN_READ_ONLY`。读取仍按清单能力及成员权限检查。
+
+## 2. 读取和保存工作记忆
+
+[插件模板](/examples/powerxi-plugin-starter.zip)中的 `src/server/capabilities/services.ts` 已提供接口检查与调用函数：
+
+```ts
+import { readMemory, saveMemory } from '../capabilities/services';
+
+const value = await readMemory(call);
+// 用户确认修改后才保存；保留仍有效的其他字段。
+await saveMemory({ ...value, responsePreferences: ['先给结论'] }, call);
+```
+
+这是当前站点成员的共享工作记忆，与智能执行使用相同内容，最多 2,000 字符。它不是插件私有数据。清除操作使用 `clearMemory(call)`，应由用户明确触发。
+
+## 3. 按版本保存偏好
+
+```ts
+import { readPreferences, savePreferences } from '../capabilities/services';
+
+const { preference } = await readPreferences('report-view', call);
+// 用户点击保存后调用；保留其他已存在的选项。
+await savePreferences('report-view', preference.revision, {
+  ...preference.value, compact: true,
+}, call);
+```
+
+偏好按插件应用、站点成员和命名空间隔离，值上限 16 KiB。新记录 revision 为 0；409 表示并发冲突，应重新读取并让用户核对。插件公共配置与个人设置仍使用 `call.config.public/personal`，不要用偏好覆盖这些配置。
+
+## 4. 执行只读工具
+
+`services.ts` 中的 `executeReadOnlyTool(id, requestId, input, call)` 先读取工具定义，再执行：
+
+```ts
+const tool = call.platform.getTool!(toolId);
+const definition = await tool.get();
+// 依据工具的真实输入 Schema 收集 input，由用户确认后执行：
+// await tool.execute({ requestId, input });
+```
+
+`toolId` 必须来自当前可用工具目录，`requestId` 为本次操作保留的 UUID。只允许明确只读、无需审批且当前用户获授权的工具，平台继续校验 Schema、版本和额度。需要写入、审批或复杂步骤时使用[技能工具任务](/docs/developers/plugin-tools)或 [SOP](/docs/developers/plugin-sop)。
+
+## 5. 接到自己的页面
+
+在 `src/server/index.ts` 注册所需动作，在 `plugin.json.actions` 定义实际输入输出 Schema。页面使用 `actions.call` 请求这些动作，不直接调用宿主内部 HTTP 服务，也不传用户 ID 或服务密钥。
+
+这些辅助函数随模板提供，默认文本总结页面不自动展示记忆设置或工具按钮。本地预览只模拟默认任务与文件；运行服务应在目标测试应用中验证。
+
+## 验证完成的标志
+
+分别验证记忆保存与清除、偏好冲突、跨用户隔离、工具不可直调时的拒绝。语音和审批继续由父容器承接；定时任务仍由接入应用提供，不因声明插件能力就取得无人值守身份。

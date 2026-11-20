@@ -1,0 +1,255 @@
+---
+title: "插件 SDK 与运行协议"
+description: "区分插件作者与接入应用容器的职责，查阅能力、资源、任务与浏览器通道协议。"
+icon: Blocks
+---
+
+本页是[代码插件开发](/docs/developers/plugin-recipes)的协议参考。插件作者使用 `@powerxi/plugin-sdk` 编写页面与动作；承载插件的接入应用使用 `@powerxi/sdk` 实现目录、打开和父容器通道。
+
+| 你在开发哪一部分 | 使用的接口 | 职责 |
+| --- | --- | --- |
+| 插件服务端动作 | `@powerxi/plugin-sdk`，`call.platform` | 使用本次调用获准的任务、知识、文件和 OCR 等能力 |
+| 插件页面 | `@powerxi/plugin-sdk/browser` | 连接父容器，提交动作并展示结果 |
+| 接入应用的父容器 | `@powerxi/sdk`，`plugins.*` | 核验页面来源，承载插件并转发调用，提供所需交互 |
+
+PowerXI 负责插件包、资源绑定、权限校验和原生执行。开发自己的完整应用工程，从[接入应用开发](/docs/developers/quickstart)开始。
+
+本指南描述框架契约与集成职责，不要求使用某个业务产品或既有工作台。边界说明见[框架职责与接入边界](/docs/guide/framework-boundaries)。
+
+数字同事与智能应用是并列应用形态。资源绑定白名单为 `skill`、`knowledge`、`sop`；插件中的应用间委派、数字同事绑定和图像生成不在当前插件 SDK 范围。任务、检索、审批和恢复通过框架的执行引擎完成。
+
+先跟随[开发第一个插件](/docs/developers/plugins)完成一次平台调用，再按[插件能力示例](/docs/developers/plugin-recipes)选择技能、知识库、SOP、工具或 OCR 教程。本页用于查阅完整协议与集成职责。
+
+
+接入应用开发者可直接跟随[父容器实战](/docs/developers/application-plugins)和[人工交互实战](/docs/developers/application-interactions)，使用配套完整应用工程。
+
+## 按职责查阅
+
+| 你要做什么 | 查阅位置 |
+| --- | --- |
+| 为插件安装依赖 | [独立插件项目安装](#独立插件项目安装) |
+| 在插件中声明和选择资源 | [资源声明、绑定与生效规则](#资源声明绑定与生效规则) |
+| 发起、查询或取消任务 | [统一任务与交互接口](#统一任务与交互接口) |
+| 承载插件页面、转发消息和实现人工交互 | [接入结构与职责](#接入结构与职责)、[前端观察和人工交互](#前端观察和人工交互) |
+| 查知识、SOP、工具、语音与 OCR 的约束 | [能力协议](#知识sop工具和语音) |
+
+### 不同声明各自控制什么
+
+| 概念 | 写在哪里 | 作用 |
+| --- | --- | --- |
+| API 主版本 | `requires.pluginApiMajor`、`powerxiApiMajor` | 校验插件与平台接口是否兼容 |
+| 服务端功能要求 | `requires.features` | 声明包依赖的协议功能，例如 `ocr-v1` |
+| 平台能力 | `capabilities` | 申请任务、文件等调用能力，仍需成员与资源权限 |
+| 资源别名 | `resources` 与发布绑定 | 将代码中的逻辑名称映射到本站点技能、知识库或 SOP |
+| 浏览器通道要求 | `connectPlugin({ requires: [...] })` | 检测父容器是否实现所需消息方法 |
+能力按清单声明，由平台核验。需要父容器支持的交互另做握手检测，例如 `tasks.open` 对应 `tasks-v1`。OCR 的 `ocr-v1` 由服务端验证，页面另依赖父容器提供文件上传通道。
+
+## 独立插件项目安装
+
+本地发行包使用以下依赖配置，将 `/path/to/powerxi` 替换为实际解压目录：
+
+```json
+{
+  "dependencies": {
+    "@powerxi/plugin-sdk": "file:/path/to/powerxi/plugin-sdk/powerxi-plugin-sdk-0.11.0.tgz",
+    "@powerxi/contracts": "file:/path/to/powerxi/sdk/powerxi-contracts-0.15.0.tgz",
+    "zod": "4.4.3"
+  },
+  "overrides": {
+    "@powerxi/contracts": "file:/path/to/powerxi/sdk/powerxi-contracts-0.15.0.tgz"
+  }
+}
+```
+
+`overrides` 让传递依赖也使用本地配套校验包。执行 `bun install` 后，使用 TypeScript 检查类型、Bun 构建 Node 后端和浏览器页面。读取当前调用身份使用 `call.principal`；调用 `call.platform.me()` 另需声明 `me:read`。用户和站点由平台核验，动作参数不能覆盖调用身份。
+
+接入应用使用 `@powerxi/sdk`，通过正式 CLI 成套更新配套组件。独立插件项目需要完成类型检查、构建，以及目标环境下的宿主分派、并发身份隔离和错误映射验收。
+
+## 运行对象与服务入口
+
+对象入口声明 `runtime-objects-v1`、`resource-bindings-v1`、`tasks-v1` 及 `tasks:run`。使用 `getAgent().startAsync()` 提交任务，或 `getWorkflow(binding).createRun()` 启动 SOP。Agent 的 skill、knowledge 和 Workflow 的 binding 使用本发布的资源别名，不直接提交平台资源 ID。
+
+插件 Agent 不接受数字同事 ID。`getWorkflow(binding).getRun(taskId)` 使用任务封套 ID，原生流程 runId 位于 sopRuns；应用 SDK 的 Workflow 则直接使用原生 runId，不能混用。
+
+`generate()` 在原任务上等待短执行，未结束或需要人工交互时保留 `PluginExecutionPending.taskId`；失败使用 `PluginExecutionFailed`。不要重发，改为打开原任务。长任务优先 startAsync，结构化结果见[结构化输出](/docs/developers/structured-output)。
+
+服务入口单独声明 `runtime-services-v1`，按需申请 `memory:read/write`、`preferences:read/write`、`tools:read/execute`。提供 `getMemory()`、`preferences`、`getWorkspace()` 和受限工具。具体边界与文件对照见[插件运行服务](/docs/developers/plugin-services)。
+
+## 接入结构与职责
+
+```mermaid
+flowchart LR
+  UI[智能应用页面] --> Bridge[接入应用实现的容器与 SDK 通道]
+  Bridge --> API[PowerXI 智能应用 API]
+  API --> Host[Cordis 宿主与业务动作]
+  Host --> Adapter[受控能力适配]
+  Adapter --> Native[现有身份、资源与智能执行链]
+  Bridge --> TaskUI[接入应用实现的任务与人工交互界面]
+  TaskUI --> API
+```
+
+
+PowerXI 提供管理控制台和公开能力接口。业务导航、应用入口、个人设置页面和任务交互由接入应用实现，不导入框架内部组件或手工修改 vendor 产物。
+
+本文中的“父容器”指接入应用按公开协议实现的插件宿主页面。管理员预览仅供配置检查，不能替代调用身份下的执行验收。集成方应使用独立测试实例或测试应用验证资源权限、模型执行和人工交互。
+
+## 资源声明、绑定与生效规则
+
+### 使用逻辑名称
+
+插件声明业务需要的资源类型，管理员将逻辑名称绑定到本站点已有资源。调用代码使用逻辑名称，不接收浏览器提交的成员、站点或任意资源 ID。资源类型白名单为 `skill`、`knowledge`、`sop`；不包含 `coworker`、其他应用或任意资源类型。
+
+以下为技能任务的清单片段，完整包仍须提供现有必填字段：
+
+```json
+{
+  "requires": {
+    "pluginApiMajor": 2,
+    "powerxiApiMajor": 2,
+    "features": ["resource-bindings-v1", "tasks-v1", "skill-task-v1"]
+  },
+  "capabilities": ["tasks:run"],
+  "resources": {
+    "extractor": { "kind": "skill", "required": true }
+  }
+}
+```
+
+知识库资源如 `manual: { "kind": "knowledge", "required": true }`，按用途声明 `knowledge:search` 和对应功能要求；SOP 使用 `kind: "sop"` 绑定，语音使用 `audio:transcribe`。技能及 SOP 的任务执行使用 `tasks:run`，同时受资源类型与发布绑定限制。
+
+<details>
+<summary>发布绑定与任务记录</summary>
+
+- `PluginRelease.bindings` 保存资源绑定，独立于公共 `config`。更换绑定时创建发布草稿并校验修订号。
+- 任务按应用、站点成员、发布和 `requestId` 建立幂等约束。相同标识与参数返回同一任务，参数不同返回冲突。
+- `PluginTask` 保存任务归属、资源来源和运行关联，执行状态与结果由原生任务管理。
+
+</details>
+
+### 权限与版本
+
+有效调用同时满足：**包已声明能力和资源类型、发布已绑定资源、当前应用用户符合平台资源可用性与权限规则**。管理员绑定不扩大应用用户的授权范围。发布后，授权用户可直接打开。个人设置按站点成员与插件应用隔离，其编辑界面由接入应用提供。
+
+应用用户身份、权限、资源解析及订阅状态保留在逐调用或逐会话范围，不写入 Cordis 共享全局。资源缓存必须带上权限和版本范围，并在资源变化时失效。
+
+发布前检查必需绑定、资源所属站点、已发布或启用状态、依赖和支持的交互类型。运行时再次核验资源，停用、撤销权限或失效后明确拒绝，不自动换成其他资源或通用模型。
+
+应用发布固定绑定的资源身份，执行时按平台资源规则选择版本。每次任务记录实际采用的版本或修订快照；审批、恢复和续办使用该次运行的快照并重新核验权限。
+
+任务未指定目标时使用普通模型执行；指定目标时，只接受已绑定的技能或 SOP 别名，同一次任务最多使用一个显式技能目标或一个 SOP 目标。指定目标失效时必须拒绝，不能退回普通模型冒充成功。
+
+工具与知识范围按当前站点成员、发布绑定及原生通用执行规则解析，不能通过伪造数字同事上下文继承其专属资源。若现有平台规则仅允许某数字同事使用某资源，SDK 不会因应用绑定而自动扩大该范围。
+
+## 统一任务与交互接口
+
+### 后端动作
+
+声明 `tasks-v1` 和 `tasks:run` 后，可以发起任务、按 ID 查询或请求取消。
+
+```ts
+const tasks = call.platform.tasks;
+if (!tasks) throw new Error('当前调用未获准执行任务。');
+
+const task = await tasks.start({
+  requestId,
+  target: { binding: 'extractor' },
+  prompt,
+});
+
+const result = await tasks.get(task.id);
+```
+
+`requestId` 使用 UUID，同一应用、站点成员及发布内相同标识的重复请求返回原任务，参数不同返回 `409 PLUGIN_REQUEST_CONFLICT`。平台补入当前成员身份和固定 `workspace` 标识，`coworkerIds` 固定为空。
+
+绑定知识库后，使用 `tasks.start({ requestId, prompt, knowledge: ['manual'] })` 参与任务，或调用 `knowledge.search` 进行独立检索。任务清单需声明 `tasks-v1`、`knowledge-v1`。技能声明的知识库依赖也须明确绑定并选用，不隐式扩大检索范围。
+
+服务端从真实会话及应用、发布上下文补入来源，解析发布绑定后才形成原生执行参数。SDK 不接受调用者覆盖 `organizationId`、`membershipId`、`actorType`、应用或发布归属，也不接受 `coworkerId`、`coworkerIds` 或以数字同事为目标的参数。模型配置使用现有受权配置与默认选择规则，不能借数字同事配置作为隐式入口。
+
+统一的 `PluginTask` 返回状态、输出、来源和 `runs`、`resources`、`citations`、`sopRuns` 四组数组。来源含 `appId`、`releaseId`、`membershipId` 和 `productId`。一次任务可关联多条原生运行；审批、恢复和 SOP 续办时，按 `runId`、`continuationOf` 或 `sopRunId` 对应具体运行与交互。
+
+### 前端观察和人工交互
+
+- 浏览器使用 `connectPlugin({ requires: ['tasks-v1'] })` 检测容器功能，通过 `api.call('tasks.open', { taskId })` 打开父容器任务界面。父容器使用应用 SDK 连接平台、取消订阅和重新观察；iframe 不获得会话 Cookie、服务密钥或原生引擎地址。
+- 接入应用根据公开 DTO 实现任务详情、审批与 SOP 交互界面，通过 SDK 的观察、审批、显式恢复和续办接口提交操作。框架保证接口校验与执行语义，不要求复用特定业务仓库的组件。
+- 人工审批、收集输入和恢复由用户在父容器中明确操作；不向插件后端提供“自动同意审批”方法，也不在重连时自动恢复。接口核验当前成员、原任务来源、交互 ID、原生版本及消费状态，重复提交或过期交互明确返回原结果或冲突。
+- 只返回执行引擎公开数据结构（DTO）允许展示的信息，不下发连接器凭据、服务密钥或完整权限快照。业务表或共享评论接收任务结果仍须经过应用自身的明确业务动作。
+
+| 操作 | 状态及来源约束 |
+| --- | --- |
+| 新任务、语音转写 | 当前成员有效、应用已发布且不在维护中，调用符合能力与发布要求 |
+| 查询、观察、显式取消 | 保留已有任务的成员归属检查；停用后仍可查询、观察和显式取消原任务；归档仅允许读取 |
+| 审批、恢复、SOP 续办 | 会继续执行，须成员有效、应用已发布且不在维护中、原生交互仍有效；不能仅因“拥有任务”就绕过停用或归档 |
+| 更新后的在途任务 | 使用启动时的发布与资源快照；任务引用的发布和包须保留 |
+
+父容器通过 `plugins.tasks.observe` 消费短连接 SSE 事件流，`approve` 和 `recover` 传原 `runId` 与原工具交互 ID；后端不提供自动审批或恢复。原生执行的恢复条件、审批策略和未知写入确认规则继续生效。`AbortSignal`、关闭应用页面、断开 SSE 或 MessagePort 只终止观察，不自动取消后台执行。
+
+### 接口
+
+以下路径均在 `/platform/v2/plugins/:appId` 下。调用方按清单声明和平台支持的功能选择接口。
+
+| 接口 | SDK / 调用方 | 说明 |
+| --- | --- | --- |
+| `GET /resources` | `call.platform.resources.list()` | 只返回本发布已绑定且当前成员可见的资源摘要，不返回全站目录 |
+| `POST /tasks` | `call.platform.tasks.start(input)` | 请求含幂等标识及资源别名；真实归属由平台补入 |
+| `GET /tasks/:id` | `call.platform.tasks.get(id)` | 返回统一任务结果，包含运行、资源、知识引用和 SOP 关联 |
+| `GET /tasks/:id/events` | 应用 SDK `plugins.tasks.observe` | 观察已有任务，重连不能重启或恢复执行 |
+| `POST /tasks/:id/{cancel,approve,recover}` | 产品 SDK / 父容器交互界面 | 核验原任务来源及原生状态；后端插件 SDK 仅开放其中的取消操作 |
+| `POST /tasks/:id/resume` | 产品 SDK / 父容器交互界面 | 受原生 SOP 交互和归属校验约束，不向插件后端开放 |
+| `POST /knowledge/search` | `call.platform.knowledge.search()` | 只检索已绑定且经成员范围校验的知识库 |
+| `/audio/transcriptions`、`/audio/transcriptions/stream` | 父容器音频通道 | 方法与原生音频协议保持一致 |
+
+应用 SDK 查询、观察和写操作可传 `{ signal }` 控制本次请求。调用仍需有效应用用户会话及同源校验；宿主服务凭据只保留在服务端。
+
+## 知识、SOP、工具和语音
+
+### 知识库
+
+同时提供两种使用方式：任务使用已绑定知识库生成有引用的回答；业务动作通过 `call.platform.knowledge.search({ bindings, query })` 获得片段和引用，用于自定义界面和业务规则。
+
+接入应用对应方法为 `plugins.knowledge.search(appId, releaseId, input)`。独立检索需声明 `knowledge:search`；入口使用真实站点成员和应用发布绑定，在无数字同事的执行上下文中调用现有知识范围解析，再复用已有检索、重排和引用生成。`coworkerIds` 保持为空，不能借用数字同事专属知识范围，也不得代理管理员诊断检索。查询长度、库数量及结果量不放宽现有平台限制。
+
+检索结果与统一任务的 `citations` 包含最小必要的绑定别名、知识库、实际文档版本行 ID、版本号、标题、页码或章节及片段。已生成的回答文本可保留，但失效文档的引用不会作为当前可访问来源返回。
+
+`GET /plugins/:appId/knowledge/source` 是受控原文读取入口，产品 SDK 为 `plugins.knowledge.source`，不能返回桶地址或管理员下载地址。下载逐次校验当前成员权限、生效文档和原绑定；提供 `taskId` 时还须核验任务的站点成员、应用和发布归属，使用该任务启动时的资源绑定。插件页面通过 `connectPlugin().call('knowledge.open', { binding, documentId })` 请求接入应用的父容器读取并下载授权来源。集成方应实现相应消息处理与下载交互。权限撤销、文档失效和跨站点来源访问均需验证。无命中必须显示无依据，不能伪造引用。
+
+### SOP 与 MCP 工具
+
+从配置连接、声明技能工具依赖到插件实际调用的步骤，见[接入 MCP 工具](/docs/developers/plugin-tools)。
+
+**插件端声明与调用。** 声明 `resource-bindings-v1`、`tasks-v1`、`sop-v1` 及 `tasks:run`，由管理员将 `kind: "sop"` 别名绑定到本站点已发布、分配给通用执行上下文且依赖可用的流程。后端使用 `tasks.start({ requestId, prompt, target: { binding: "triage" } })`。任务结果中的 `sopRuns` 返回原生运行、固定定义版本、节点状态和当前交互。
+
+**父容器处理暂停交互。** 用户明确提交后，产品 SDK 调用 `plugins.tasks.resume(appId, taskId, { runId, interactionId, resumeData })`。`interactionId` 对应原生保存的本次暂停，过期、重复、越权或不符合字段要求的输入不能推进流程；插件后端及 iframe 没有自动续办或审批接口。原生模型步骤使用实际的持久子运行，审批和步骤调度仍由原生 SOP 完成。
+
+**续办与维护条件。** 当前原生 SOP 允许从已持久化的 `SUSPENDED` 状态续办，包括服务重启后重新读取原暂停交互；不提供对任意运行中、失败或超时 SOP 的通用 `recover`，不得改用新定义重新执行旧任务。执行资源、原生检查点及执行中/结果未知的工具调用均须确认后，应用才可进入维护。未知写入需要按原生业务回执核对，不自动批准或重放。
+
+**MCP 工具的执行入口。** MCP 工具通过已绑定技能或 SOP 的原生执行链使用，继续经过工具可用性、执行范围、原生审批及审计，不经数字同事应用中转。明确只读、无需审批且已授权的工具可以通过 `runtime-services-v1` 的 `getTool(id).execute()` 执行；其他工具继续使用 Agent 或 SOP，不借用管理员接口绕过审批。见[插件运行服务](/docs/developers/plugin-services)。
+
+### 语音转写
+
+**插件页面与父容器。** 声明 `audio:transcribe` 和 `audio-v1` 后，iframe 使用 `api.call('audio.open')` 请求父容器提供语音输入交互。接入应用负责录音、文本确认及资源释放，通过 `plugins.audio` 通道调用框架的默认模型选择、成员鉴权和 WAV/PCM 转写协议；iframe 只得到用户确认后的文本，不接收音频或凭据。语音交互上限为 270 秒，普通同步动作仍为 35 秒。取消、关闭页面和流结束均释放录音、连接及缓冲区。
+
+**平台调用与会话限制。** 音频路径为 `/plugins/:appId/audio/transcriptions[/stream]?releaseId=...`，使用 WAV 批量与 NDJSON/PCM 流式协议，每次核验会话、应用与发布。产品 SDK 提供 `plugins.audio.paths/capabilities/transcribe/open/append/cancel`，作用域固定为打开时的应用、发布及成员会话；用户提供的资源 ID 不透传为身份。流式录音使用[实时听写容量池](/docs/operations/configuration-reference#文件插件包与执行)。停用或切换发布后禁止继续向失效会话提交音频，已打开的音频会话仍可显式取消清理。批量返回前重新核验应用和发布状态。
+
+转写先返回用户可查看的文本，再由明确动作提交业务数据或发起模型任务。不包含图像生成或新的语音合成能力。
+
+### 独立 OCR
+
+跟随[接入 OCR 文字识别](/docs/developers/plugin-ocr)完成清单、服务端动作、页面上传和结果展示；可运行文件已随[示例工程](/examples/powerxi-plugin-starter.zip)提供。
+
+**插件后端。** 使用 `call.platform.ocr.capabilities/recognize/get/cancel`。必须同时声明 `ocr:recognize`、`ocr-v1` 与 `files:read`，页面上传还需 `files:write`。输入使用当前用户有权读取的文件定位，每次处理一张图片或 PDF 的一页。`requestId` 用于原参数重试，状态为 `running/completed/failed/cancelled`。完成后读取 `result.pages[].text` 和 `truncated`，取消只返回 `{ id, status }`。
+
+**接入应用与上传通道。** 产品侧查询入口为 `POST /plugins/:appId/ocr/capabilities`、`get`、`cancel`，对应 `plugins.ocr.capabilities/get/cancel`。提交识别的 `/recognize` 仅向插件后端开放，页面经 `actions.call` 调用自己的动作。当前默认插件容器的上传实现仅接收文本；图片和 PDF 的二进制上传适配见[教程](/docs/developers/plugin-ocr#接入二进制上传)，不向 iframe 提供服务凭据。
+
+**处理与结果有效期。** PDF 优先读取已有文字层，需要识别时使用管理员配置的默认 OCR 模型。识别最长 90 秒，终态结果保留 10 分钟，服务重启后不能恢复。尺寸、页数、截断和异常处理见[OCR 限制](/docs/developers/plugin-ocr#限制与常见问题)。
+
+## 接入验证
+
+1. 核对平台 API major 2、插件 API major 2，以及清单要求的功能集合。通过启动握手检测父容器功能，缺少所需功能时停止使用对应能力。
+2. 确认资源别名已绑定到目标站点的可用资源，并以真实应用用户验证授权与模型执行。
+3. 读取统一的 `PluginTask`，验证观察、取消、人工审批、恢复和 SOP 续办；断开或重连只改变观察连接。
+4. 验证 OCR 上传、状态、取消、临时结果以及知识来源读取与音频交互，包括权限撤销、应用停用、发布切换及会话清理。
+5. 使用自定义业务表时，完成[插件数据与迁移](/docs/developers/plugin-data)中的数据隔离和结构检查。
+
+插件宿主加载管理员维护的可信代码。SDK 的接口限制不构成恶意 Node.js 代码沙箱。
+
+可从[能力实战工程](/docs/developers/plugins)验证任务、资源绑定与文件流程。发布操作见[插件发布与维护](/docs/developers/plugin-maintenance)。

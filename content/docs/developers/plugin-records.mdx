@@ -1,0 +1,118 @@
+---
+title: "数据与共享附件实战"
+description: "用一个插件区分私人草稿、应用内共享记录和受控共享附件，对照迁移、动作与页面实现。"
+icon: Database
+---
+
+本示例在一个插件里实现三件事：保存仅本人可见的草稿，创建本应用用户可见的共享记录，给自己创建的记录添加共享附件。记录业务只是教学示例，表结构和访问规则由插件定义。
+
+## 1. 切换并构建示例
+
+[下载能力实战工程](/examples/powerxi-plugin-starter.zip)，解压后在工程根目录执行：
+
+```sh
+bun install --frozen-lockfile
+cp recipes/records.manifest.json plugin.json
+cp recipes/records.plugin.config.ts plugin.config.ts
+mkdir -p migrations
+cp recipes/records/migrations/0001_records.sql migrations/
+bun run deliver
+```
+
+请使用新解压的工程，迁移目录中仅保留本示例的一个迁移文件。构建会自动将清单声明的 `migrations` 目录放入 `dist/powerxi-records-example-1.2.0.zip`。
+
+本示例有数据库声明，**不支持 `bun run dev` 的本地数据库模拟**。类型检查和包校验可离线完成；真实数据权限需部署到 PowerXI 的测试智能应用验证。
+
+## 2. 准备应用数据库
+
+清单声明：
+
+```json
+"database": { "schemaVersion": 1, "migrations": "migrations" }
+```
+
+管理员上传包后，按[数据库准备流程](/docs/developers/plugin-maintenance#数据库部署与维护)完成结构部署，再发布应用。打开应用直接使用管理员部署好的结构。
+
+`0001_records.sql` 创建三张表并启用行级安全策略：
+
+| 表 | 保存什么 | 本示例的访问规则 |
+| --- | --- | --- |
+| `drafts` | 私人草稿 | 只能读写当前应用用户自己的记录 |
+| `records` | 共享记录 | 本应用获授权用户可读；创建者写入自己的记录 |
+| `record_attachments` | 记录与共享附件的关联 | 读取共享记录附件；新增关联前检查记录创建者 |
+
+应用 Schema 隔离不同站点应用；`owner_id`、SQL 条件和行级策略处理同一应用内的用户边界。当前用户来自 `call.principal.membershipId` 和平台注入的数据库上下文，页面不能传入用户 ID 冒充他人。
+
+### 接入父容器的共享附件下载
+
+当前随包父容器有文本上传，尚未实现本示例使用的 `attachments.download` 分支。将 `src/integration/parent-attachments.ts` 复制到接入应用，接入已验证的插件消息通道：
+
+```ts
+import { createPlatformClient } from '@powerxi/sdk';
+import { createSharedAttachmentDownload } from './parent-attachments';
+
+const downloadAttachment = createSharedAttachmentDownload(createPlatformClient(), {
+  appId, signal: pageController.signal,
+});
+// 在已验证通道的 attachments.download 分支调用 downloadAttachment(input)。
+```
+
+`appId` 来自父容器的可信启动上下文，页面关闭时中止 `pageController`。处理函数使用 `plugins.attachments.download`，返回字节和媒体类型；平台核验应用与记录授权，插件页面再生成下载链接。沿用[容器通道职责](/docs/developers/smart-applications#接入结构与职责)，不要直接接收任意来源的全局消息。
+
+## 3. 通过动作保存数据
+
+`src/server/actions/records.ts` 使用 `call.database`。例如读取私人草稿时带当前用户条件：
+
+```ts
+if (!call.database) throw new Error('请先准备应用数据库。');
+await call.database.query(
+  'SELECT id,title,body FROM drafts WHERE owner_id=$1',
+  [call.principal.membershipId],
+);
+```
+
+代码使用参数化 SQL，不拼接用户输入。清单将读取动作标为 `read`、创建和共享动作标为 `write`；页面关闭写入控件，平台同时约束只读归档。完整动作注册在 `src/server/records.ts`。
+
+示例只提供创建和读取。扩展修改、删除或更细的共享范围时，同步增加清单、动作权限、SQL 策略与验收案例。
+
+## 4. 把私人文件添加为共享附件
+
+页面 `src/web/records/main.ts` 让用户先选择自己创建的共享记录，再明确点击“上传并添加为共享附件”：
+
+1. 通过父容器 `files.upload` 上传私人文件。本示例使用不超过 1 MiB 的 UTF-8 TXT/Markdown，适配已有文本上传通道。
+2. 后端先核对记录创建者，再调用 `call.platform.attachments.promote({ requestId, resourceId, file })` 创建受控共享副本。
+3. 在数据库事务中将附件 ID 写入 `record_attachments`，并确认关联存在。
+4. 其他获授权用户通过父容器 `attachments.download` 下载。平台会回调 `authorizeAttachment`，确认附件确实关联到允许读取的记录。
+
+原私人文件权限不变。知道私人文件地址或附件 ID 都不能绕过下载授权。
+
+`requestId` 与原文件定位在同一次共享重试中保持一致。提升失败时页面保留请求，并锁定文件和记录选择，避免无意发起另一份共享。刷新或关闭页面会丢失内存中的待确认状态，先核对平台和关联记录，再决定重试；生产应用应保存可恢复的待确认操作信息。
+
+如果提升完成、写关联失败，使用同一请求重试，确认关联后才开放下载。不要自动另建共享副本。更完整的限制见[共享附件规则](/docs/developers/plugin-data#私人文件转共享附件)。
+
+## 5. 使用两位用户验收
+
+两位获授权用户分别打开同一个测试应用，用不同会话验证：
+
+| 操作 | 预期 |
+| --- | --- |
+| A 保存私人草稿，B 刷新列表 | B 看不到 A 的草稿 |
+| A 创建共享记录并添加文件，B 打开该记录 | B 可读记录和已关联附件 |
+| B 尝试给 A 的记录添加附件 | 服务端拒绝，不发生文件提升 |
+| 下载未关联或其他应用的附件 | 拒绝访问 |
+| 共享请求中断后保持原参数重试 | 使用同一附件与关联，不重复创建副本 |
+| 以只读归档打开 | 可用的读取继续受授权控制，禁止新增写入 |
+
+## 文件对照
+
+| 文件 | 修改这里可以改变什么 |
+| --- | --- |
+| `recipes/records.manifest.json` | 数据库版本、动作输入输出、文件与附件能力 |
+| `recipes/records/migrations/0001_records.sql` | 表结构和行级访问策略；已执行的迁移不可重写 |
+| `src/server/actions/records.ts` | 当前用户检查、SQL、事务、共享与下载授权 |
+| `src/server/records.ts` | 动作注册 |
+| `src/shared/record-contracts.ts` | 页面与服务端使用的数据类型 |
+| `src/integration/parent-attachments.ts` | 接入应用中的共享附件下载通道 |
+| `src/web/records/` | 记录表单、列表、上传、共享和下载交互 |
+
+交付前执行 `bun run deliver`；真实数据库部署、双用户权限和共享附件操作按实际验证情况填写报告，不能用构建通过代替。

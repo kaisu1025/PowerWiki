@@ -1,0 +1,76 @@
+---
+title: "在应用中承载代码插件"
+description: "从目录和打开开始，完成受控 iframe、消息分派、设置与资源清理。"
+icon: PanelsTopLeft
+---
+
+本教程面向**接入应用开发者**。插件作者交付插件 ZIP，接入应用提供目录、打开入口、父容器和任务交互界面。先运行[完整应用示例](/docs/developers/application-example)。
+
+[下载工程](/examples/powerxi-application-example.zip)包含完整容器；不需要从 PowerXI 内部组件复制实现。
+
+## 1. 先体验目录和打开
+
+先在测试 PowerXI 实例发布一个插件，例如[入门插件](/docs/developers/plugins)。使用应用用户登录本教程页面，在“智能应用”区域打开它，提交并查看结果。需要人工交互时，点击插件中的“任务详情与人工交互”。关闭详情不会取消任务。
+
+管理员发布插件后，使用本站点成员会话即可查看目录并打开应用。文件与任务调用继续校验能力声明和资源归属。详见[智能应用管理](/docs/admin/applications)。
+
+`src/components/powerxi-example/plugins.tsx` 实现以下流程：
+
+```text
+plugins.list → 用户选择应用 → plugins.open(appId)
+    → 从响应的 launch 创建父容器
+    → 插件通过 MessagePort 请求动作或交互
+    → 用户关闭 → 清理连接、请求与临时资源
+```
+
+个人设置按打开时的 `settingsSchema` 展示字段说明，本示例用 JSON 表单编辑 `settings`。用 `plugins.settings(appId, revision, settings)` 保存，返回更新后的 `settings` 和 `revision`；发生 409 后重新打开并核对，不自动覆盖其他修改。
+
+## 2. 创建受控页面
+
+`src/lib/powerxi/plugins/host.ts` 的 `mountPlugin()` 使用本次 `launch`：
+
+- 核对 `uiUrl` 的同源地址、应用路径和 `releaseId`，不允许 iframe 指定另一应用或发布。
+- iframe 使用 `sandbox="allow-scripts allow-downloads"`，不授予同源或麦克风权限。
+- 只接受当前 iframe Window 发出的 `powerxi:ready`，随后创建私有 MessageChannel。
+- 通过端口处理请求 ID 和方法白名单；真实应用、发布和只读状态固定在父容器上下文中。
+
+沙箱页面是 opaque origin，因此握手给已核对的 `frame.contentWindow` 使用 `*`；之后走专用 MessagePort，不通过任意全局消息执行动作。插件服务端不是系统安全沙箱，代码仍应来自可信管理员。
+
+## 3. 分派插件请求
+
+| 页面请求 | 工程实现 | 父容器做什么 |
+| --- | --- | --- |
+| `actions.call` | `src/lib/powerxi/plugins/host.ts` | 固定应用、发布，调用 `plugins.action`，只返回动作结果 |
+| `files.upload` | `src/lib/powerxi/plugins/adapters.ts` | 用当前页面的文件线程上传文本、图片或 PDF |
+| `files.download` | 同上 | 读取工作文件，返回文本，供入门插件使用 |
+| `attachments.download` | 同上 | 返回经平台授权的共享附件字节与媒体类型 |
+| `knowledge.open` | 同上 | 授权读取原文，在父容器中提供下载链接 |
+| `audio.open` | `src/lib/powerxi/plugins/audio.ts` | 选择 WAV、转写、用户核对后返回文字 |
+| `tasks.open` | `src/lib/powerxi/interactions/task-panel.ts` | 打开任务详情，处理审批与 SOP 暂停 |
+
+该容器的工作文件下载分支为文本约定；扩展二进制工作文件时同步修改插件与容器。图片、PDF、语音、知识原文等真实能力需先完成平台配置。
+
+浏览器握手的 `features` 只公布此容器已实现且平台支持的功能。它与插件清单的能力声明和资源绑定分别校验，详见[运行协议](/docs/developers/smart-applications)。
+
+## 4. 在插件页面打开任务
+
+[插件能力工程](/examples/powerxi-plugin-starter.zip)的 `src/web/main.ts` 已加入“任务详情与人工交互”按钮：
+
+```ts
+import { connectPlugin } from '@powerxi/plugin-sdk/browser';
+
+const api = await connectPlugin({ requires: ['tasks-v1'] });
+await api.call('tasks.open', { taskId: task.id });
+```
+
+页面传入原任务 ID。父容器用当前应用 ID 查询统一的 `PluginTask`，读取 `runs`、`citations` 和 `sopRuns`，并按实际内容展示。
+
+插件模板的本地容器仅模拟基础动作与文件通道。需要本页这些交互时，使用配套应用容器，或把对应模块接入自己的父容器；不能仅在插件中增加按钮就获得父容器功能。
+
+## 5. 关闭、更新和只读
+
+`mountPlugin()` 返回关闭函数。它中止当前页面请求、关闭 MessagePort 和任务观察、移除消息监听与 iframe，并清理音频对话框和 Blob URL。它不会自动取消后台运行。
+
+动作返回 `PLUGIN_RELEASE_CHANGED` 时提示关闭并重新打开，核对新发布后再操作；不把原写请求自动重放到新版本。打开结果带 `readOnly` 时禁用上传、设置和执行类交互，读取仍经平台授权检查。
+
+验收时分别测试：已发布直接打开、停用拒绝、发布切换、设置冲突、通过已知应用 ID 以只读方式打开归档、另一用户的任务 ID，以及关闭后无遗留观察。权限由平台逐次校验，页面禁用按钮不能替代服务端授权。
