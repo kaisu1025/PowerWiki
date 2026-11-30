@@ -4,11 +4,13 @@
 
 ## 本地运行
 
-需要 Node.js 22 或更高版本与 npm。以下命令均在项目根目录执行，首次运行先安装依赖：
+需要 Node.js 22 或更高版本（`package.json` 的 `engines` 要求 `>=22`）、npm，以及构建时打包示例使用的 `python3`。以下命令均在项目根目录执行，首次运行先安装依赖：
 
 ```sh
 npm ci
 ```
+
+安装后可选择性配置 Ask AI：将 `.env.example` 复制为 `.env.local`，填入 `OPENROUTER_API_KEY`。不配置时文档浏览与普通搜索仍可正常使用，详细说明见下文“Ask AI 文档问答”。
 
 ### 开发预览
 
@@ -76,6 +78,24 @@ NODE_USE_ENV_PROXY=1 npm run start
 3. 执行 `npm run start`；需要代理时，执行 `npm run start:proxy`。刷新浏览器检查更新后的内容。
 
 重新构建并启动后，文档页面、普通搜索索引和 Ask AI 检索的文档会一起更新，无需另行上传知识库或训练模型。验证 AI 回答时建议新建对话，避免旧会话内容影响结果。
+
+### 脚本速查
+
+`package.json` 中的全部脚本及其用途：
+
+| 脚本 | 用途 | 说明 |
+| --- | --- | --- |
+| `npm run dev` | 开发模式 | 监听 `127.0.0.1:4300`，热更新文档与代码 |
+| `npm run dev:proxy` | 带代理开发 | 复用 `dev`，经本机 `127.0.0.1:7897` 代理访问模型 |
+| `npm run build` | 生产构建 | 通过 `prebuild` 自动执行 `examples:package`，需要 `python3` |
+| `npm run start` | 生产启动 | 运行构建产物，监听 `127.0.0.1:4300` |
+| `npm run start:proxy` | 带代理生产启动 | 复用 `start`，经本机代理访问模型 |
+| `npm run types:check` | 类型检查 | 执行 `next typegen` 与 `tsc --noEmit` |
+| `npm run check:content` | 内容检查 | 校验文档元信息、导航目标、站内页面与章节链接 |
+| `npm run check` | 全量检查 | 依次执行 `check:content` 与 `types:check` |
+| `npm run examples:package` | 重新打包示例 | 刷新下载包与 `/llms-plugins.txt`、`/llms-applications.txt` |
+| `npm run docs:import -- <PowerXI 源码路径>` | 生成来源审阅候选 | 写入被忽略的 `tmp/reference-review/`，不覆盖已发布内容 |
+| `npm run prebuild` | 构建前置钩子 | 由 `build` 自动触发，通常无需手动执行 |
 
 ## 内容目录
 
